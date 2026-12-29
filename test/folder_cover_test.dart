@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/home/folder_cover_editor.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/file_manager/folder_cover.dart';
+import 'package:saber/data/flavor_config.dart';
 
 import 'utils/test_mock_channel_handlers.dart';
 
@@ -49,6 +50,7 @@ void main() {
   });
 
   test('colors are remembered and the cover is not listed as a note', () async {
+    FlavorConfig.setup();
     setupMockPathProvider();
     await FileManager.init(shouldWatchRootDirectory: false);
     const parent = '/folder_cover_test';
