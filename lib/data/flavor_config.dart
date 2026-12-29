@@ -26,7 +26,8 @@ class FlavorConfig {
     appStore: const String.fromEnvironment('APP_STORE'),
     shouldCheckForUpdatesByDefault: const bool.fromEnvironment(
       'UPDATE_CHECK',
-      defaultValue: true,
+      // Upstream updates would install regular Saber, not this fork
+      defaultValue: false,
     ),
   );
 }

@@ -29,7 +29,8 @@ android {
 
     defaultConfig {
         // https://flutter.dev/to/review-gradle-config
-        applicationId = "com.adilhanney.saber"
+        // Different from the regular Saber app so that both can be installed
+        applicationId = "io.github.detail2006.lecturenotes"
         // If you change this minSdk, also update patches/pre/remove_proprietary_dependencies.sh.
         minSdk = 26
         targetSdk = flutter.targetSdkVersion
