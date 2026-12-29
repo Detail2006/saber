@@ -1,0 +1,215 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:http/http.dart' as http;
+import 'package:logging/logging.dart';
+import 'package:saber/data/prefs.dart';
+
+/// An error with a [message] that's ready to show to the user.
+class const AiException(final String message) implements Exception {
+  @override
+  String toString() => message;
+}
+
+/// The text a model returned, and the name of the model that wrote it.
+class const AiReply(final String text, final String model);
+
+/// Talks to an OpenAI-compatible chat API.
+///
+/// The API key only ever goes to [baseUrl]. It's never logged.
+class AiClient {
+  new({
+    required this.apiKey,
+    required this.baseUrl,
+    required this.models,
+    http.Client? httpClient,
+  }) : _http = httpClient ?? http.Client();
+
+  static Future<AiClient> fromSettings() async {
+    await Future.wait([
+      stows.aiApiKey.waitUntilRead(),
+      stows.aiModel.waitUntilRead(),
+      stows.aiBackupModel.waitUntilRead(),
+    ]);
+    return AiClient(
+      apiKey: stows.aiApiKey.value.trim(),
+      baseUrl: defaultBaseUrl,
+      models: [
+        stows.aiModel.value.trim(),
+        stows.aiBackupModel.value.trim(),
+      ].where((model) => model.isNotEmpty).toList(),
+    );
+  }
+
+  static const defaultBaseUrl = 'https://chat-api.tamu.ai/openai';
+
+  static final log = Logger('AiClient');
+
+  final String apiKey;
+  final String baseUrl;
+
+  /// The models to try, in order.
+  final List<String> models;
+
+  final http.Client _http;
+
+  static const _pagePrompt = r'''
+Transcribe this page of handwritten university lecture notes into Markdown.
+
+- Output only the transcription, with no introduction or commentary.
+- Start with a short "## Topic" heading.
+- Use $...$ for inline math and $$...$$ for display math. Put each $$ on its own line.
+- Copy the math exactly as written, even if it looks wrong. Look closely at subscripts, signs and indices such as x[n-1].
+- Keep sentences outside of math blocks.
+- For a graph, circuit or sketch, write one line in this form: > Diagram: what it shows, including labels and values.
+- If you can't read something, write [unclear] instead of guessing.
+''';
+
+  void close() => _http.close();
+
+  Map<String, String> get _headers => {
+    'Authorization': 'Bearer $apiKey',
+    'Content-Type': 'application/json',
+  };
+
+  /// Turns a PNG of a page into Markdown notes.
+  Future<AiReply> readPage(Uint8List png) => _complete([
+    {'type': 'text', 'text': _pagePrompt},
+    {
+      'type': 'image_url',
+      'image_url': {'url': 'data:image/png;base64,${base64Encode(png)}'},
+    },
+  ]);
+
+  Future<AiReply> _complete(List<Map<String, Object>> content) async {
+    if (apiKey.isEmpty) throw const AiException('Add your API key first.');
+    if (models.isEmpty) throw const AiException('Choose a model first.');
+
+    final available = await _availableModels();
+    AiException? firstError;
+    for (final wanted in models) {
+      final model = matchModel(wanted, available);
+      try {
+        return AiReply(await _request(model, content), model);
+      } on _KeyRejected {
+        throw const AiException('The API key was rejected. Check it and retry.');
+      } on AiException catch (e) {
+        log.warning('$model failed: $e');
+        firstError ??= e;
+      }
+    }
+    throw firstError!;
+  }
+
+  /// The models this key can use, or an empty list if that can't be found out.
+  Future<List<String>> _availableModels() async {
+    try {
+      final response = await _http
+          .get(Uri.parse('$baseUrl/models'), headers: _headers)
+          .timeout(const Duration(seconds: 10));
+      if (response.statusCode != 200) return const [];
+      final json = jsonDecode(utf8.decode(response.bodyBytes));
+      return [
+        for (final model in (json as Map)['data'] as List)
+          (model as Map)['id'] as String,
+      ];
+    } catch (e) {
+      log.info('Could not list models: ${e.runtimeType}');
+      return const [];
+    }
+  }
+
+  /// Finds the full name for a name like `gemini-4-hydrogen`, which the server
+  /// may call `protected.gemini-4-hydrogen`.
+  static String matchModel(String wanted, List<String> available) {
+    if (available.contains(wanted)) return wanted;
+    String squash(String s) =>
+        s.toLowerCase().replaceAll(RegExp('[^a-z0-9]'), '');
+    final matches =
+        available.where((id) => squash(id).contains(squash(wanted))).toList()
+          ..sort((a, b) => a.length.compareTo(b.length));
+    return matches.firstOrNull ?? wanted;
+  }
+
+  Future<String> _request(
+    String model,
+    List<Map<String, Object>> content,
+  ) async {
+    final http.Response response;
+    try {
+      response = await _http
+          .post(
+            Uri.parse('$baseUrl/chat/completions'),
+            headers: _headers,
+            body: jsonEncode({
+              'model': model,
+              'messages': [
+                {'role': 'user', 'content': content},
+              ],
+              'max_tokens': 8192,
+              'stream': false,
+            }),
+          )
+          .timeout(const Duration(seconds: 60));
+    } on TimeoutException {
+      throw const AiException('The model took too long to answer.');
+    } catch (e) {
+      log.warning('Request failed: ${e.runtimeType}');
+      throw const AiException("Couldn't reach the server. Are you online?");
+    }
+
+    if (response.statusCode == 401) throw const _KeyRejected();
+    if (response.statusCode != 200) {
+      final body = utf8.decode(response.bodyBytes, allowMalformed: true);
+      log.warning('HTTP ${response.statusCode} from $model: ${_shorten(body)}');
+      throw AiException(
+        response.statusCode == 429
+            ? 'The usage limit was reached.'
+            : 'The server returned an error (${response.statusCode}).',
+      );
+    }
+
+    final String text;
+    final bool cutOff;
+    try {
+      final json = jsonDecode(utf8.decode(response.bodyBytes)) as Map;
+      final choice = (json['choices'] as List).first as Map;
+      text = cleanNotes((choice['message'] as Map)['content'] as String? ?? '');
+      cutOff = choice['finish_reason'] == 'length';
+    } catch (e) {
+      throw const AiException("The server's answer couldn't be read.");
+    }
+    if (text.isEmpty) throw const AiException('The model returned no text.');
+    return cutOff ? '$text\n\n> The rest of this page was cut off.' : text;
+  }
+
+  static String _shorten(String s) =>
+      s.length > 300 ? '${s.substring(0, 300)}…' : s;
+
+  /// Removes leaked reasoning and code fences, and makes all math use `$`.
+  static String cleanNotes(String text) {
+    text = text.replaceAll(RegExp('<think>.*?</think>', dotAll: true), '');
+    text = text.replaceAll(RegExp(r'<think>.*$', dotAll: true), '');
+    text = text.split('</think>').last.trim();
+
+    final fence = RegExp(
+      r'^```(?:markdown|md|latex)?[ \t]*\n(.*)\n```$',
+      dotAll: true,
+    ).firstMatch(text);
+    if (fence != null) text = fence[1]!.trim();
+
+    return text
+        .replaceAllMapped(
+          // `(?<!\\)` leaves line breaks with spacing, like `\\[4pt]`, alone
+          RegExp(r'(?<!\\)\\\[(.*?)(?<!\\)\\\]', dotAll: true),
+          (m) => '\$\$${m[1]}\$\$',
+        )
+        .replaceAllMapped(
+          RegExp(r'(?<!\\)\\\((.*?)(?<!\\)\\\)', dotAll: true),
+          (m) => '\$${m[1]!.trim()}\$',
+        );
+  }
+}
+
+class const _KeyRejected() implements Exception;

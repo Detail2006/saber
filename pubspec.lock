@@ -737,6 +737,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "12.2.0"
+  gpt_markdown:
+    dependency: "direct main"
+    description:
+      name: gpt_markdown
+      sha256: f74e25c0d3adb51a2f2c8c2ca4148abe3c5dd260d6b0a4b84641793e4a44ba89
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.4.2"
   gsettings:
     dependency: transitive
     description:
@@ -2010,6 +2018,38 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "4.7.0"
+  val_highlight:
+    dependency: transitive
+    description:
+      name: val_highlight
+      sha256: "0614d9a7b816bb61ad8b07205336a3dafb12a1f6e7297a4e01f7b2695d06819e"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
+  val_highlight_flutter:
+    dependency: transitive
+    description:
+      name: val_highlight_flutter
+      sha256: "8890e92030937f4fdfe757b228bc816aad259911c0bc9ee4e6469b1f7acf3240"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
+  val_latex:
+    dependency: transitive
+    description:
+      name: val_latex
+      sha256: "95c5b433a483f941d2722fd5c3e88b2acf43c9e5ae0ad75831c9ff3eabf8297d"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
+  val_latex_flutter:
+    dependency: transitive
+    description:
+      name: val_latex_flutter
+      sha256: "7b796a24689b7dac2fc551a8cb2ae0eca42cf8900f0370d24641c1725fdf82cd"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.0.0"
   vector_graphics:
     dependency: transitive
     description:

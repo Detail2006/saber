@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 
 import 'package:collapsible/collapsible.dart';
@@ -15,6 +16,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/components/ai/page_notes_panel.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas.dart';
@@ -116,6 +118,22 @@ class EditorState extends State<Editor> {
       final middle = gestureDetector.containerBounds.maxHeight / 2;
       return (translation.y - middle) / scale + middle;
     }
+  }
+
+  /// The page whose typed notes are open, or null if the panel is closed.
+  int? _notesPageIndex;
+
+  /// The width available to the canvas, which is smaller than the screen
+  /// when the notes panel is open beside it.
+  double get _canvasWidth {
+    if (_notesPageIndex != null) {
+      final width = _canvasGestureDetectorKey
+          .currentState
+          ?.containerBounds
+          .maxWidth;
+      if (width != null && width.isFinite) return width;
+    }
+    return MediaQuery.sizeOf(context).width;
   }
 
   var history = EditorHistory();
@@ -321,12 +339,12 @@ class EditorState extends State<Editor> {
       late final topOfLastPage = -CanvasGestureDetector.getTopOfPage(
         pageIndex: coreInfo.pages.length - 1,
         pages: coreInfo.pages,
-        screenWidth: MediaQuery.sizeOf(context).width,
+        screenWidth: _canvasWidth,
       );
       final bottomOfLastPage = -CanvasGestureDetector.getTopOfPage(
         pageIndex: coreInfo.pages.length,
         pages: coreInfo.pages,
-        screenWidth: MediaQuery.sizeOf(context).width,
+        screenWidth: _canvasWidth,
       );
 
       if (scrollY < bottomOfLastPage) {
@@ -1426,6 +1444,79 @@ class EditorState extends State<Editor> {
     }
   }
 
+  /// Opens the typed notes for the current page, or closes them if they're
+  /// already open.
+  void _toggleNotesPanel() {
+    final pageIndex = currentPageIndex;
+    _setNotesPage(_notesPageIndex == pageIndex ? null : pageIndex);
+  }
+
+  void _setNotesPage(int? notesPageIndex) {
+    final pageIndex = notesPageIndex ?? currentPageIndex;
+    final layoutChanges = (_notesPageIndex == null) != (notesPageIndex == null);
+    setState(() => _notesPageIndex = notesPageIndex);
+    if (!layoutChanges) return;
+
+    // The canvas is about to change size, so keep the same page in view
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || pageIndex >= coreInfo.pages.length) return;
+      CanvasGestureDetector.scrollToPage(
+        pageIndex: pageIndex,
+        pages: coreInfo.pages,
+        screenWidth: _canvasWidth,
+        transformationController: _transformationController,
+      );
+    });
+  }
+
+  /// Returns a PNG that's big enough to read handwriting from,
+  /// or null if the page is empty.
+  Future<Uint8List?> _getPageImageForNotes(int pageIndex) async {
+    if (pageIndex >= coreInfo.pages.length) return null;
+    final page = coreInfo.pages[pageIndex];
+    if (page.isEmpty) return null;
+
+    final image = await EditorExporter.screenshotPage(
+      coreInfo: coreInfo,
+      pageIndex: pageIndex,
+      rasterizeAllStrokes: true,
+      pixelRatio: min(1400 / page.size.width, 3000 / page.size.longestSide),
+    );
+    try {
+      final png = await image.toByteData(format: .png);
+      return png!.buffer.asUint8List();
+    } finally {
+      image.dispose();
+    }
+  }
+
+  /// Places the typed notes beside [canvas], or below it on narrow screens.
+  Widget _withNotesPanel(Widget canvas) {
+    final notesPageIndex = _notesPageIndex;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth > constraints.maxHeight;
+        return Flex(
+          direction: isWide ? .horizontal : .vertical,
+          children: [
+            Expanded(flex: 3, child: canvas),
+            if (notesPageIndex != null)
+              Expanded(
+                flex: 2,
+                child: PageNotesPanel(
+                  key: ValueKey(notesPageIndex),
+                  pageIndex: notesPageIndex,
+                  getNotePath: () => coreInfo.filePath + Editor.extension,
+                  getPageImage: () => _getPageImageForNotes(notesPageIndex),
+                  onClose: () => _setNotesPage(null),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -1657,7 +1748,7 @@ class EditorState extends State<Editor> {
                   child: SafeArea(
                     left: editorToolbarAlignment != .left,
                     right: editorToolbarAlignment != .right,
-                    child: canvas,
+                    child: _withNotesPanel(canvas),
                   ),
                 ),
                 readonlyBanner,
@@ -1675,7 +1766,7 @@ class EditorState extends State<Editor> {
             child: SafeArea(
               top: editorToolbarAlignment != .up,
               bottom: editorToolbarAlignment != .down,
-              child: canvas,
+              child: _withNotesPanel(canvas),
             ),
           ),
           toolbar,
@@ -1732,6 +1823,11 @@ class EditorState extends State<Editor> {
                 ),
                 actions: [
                   IconButton(
+                    icon: const Icon(Icons.auto_awesome),
+                    tooltip: 'Typed notes for this page',
+                    onPressed: _toggleNotesPanel,
+                  ),
+                  IconButton(
                     icon: const AdaptiveIcon(
                       icon: Icons.insert_page_break,
                       cupertinoIcon: CupertinoIcons.add,
@@ -1743,7 +1839,7 @@ class EditorState extends State<Editor> {
                       CanvasGestureDetector.scrollToPage(
                         pageIndex: currentPageIndex + 1,
                         pages: coreInfo.pages,
-                        screenWidth: MediaQuery.sizeOf(context).width,
+                        screenWidth: _canvasWidth,
                         transformationController: _transformationController,
                       );
                     }),
@@ -2060,7 +2156,7 @@ class EditorState extends State<Editor> {
   int get currentPageIndex {
     if (!mounted) return _lastCurrentPageIndex;
 
-    final screenWidth = MediaQuery.sizeOf(context).width;
+    final screenWidth = _canvasWidth;
 
     return _lastCurrentPageIndex = getPageIndexFromScrollPosition(
       scrollY: -scrollY,

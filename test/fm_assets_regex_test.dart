@@ -29,5 +29,9 @@ void main() {
       expect(FileManager.assetFileRegex.hasMatch('name.sbn.p'), true);
       expect(FileManager.assetFileRegex.hasMatch('name.sbn2.p'), true);
     });
+    test('matches page notes', () {
+      expect(FileManager.assetFileRegex.hasMatch('name.sbn2.ai'), true);
+      expect(FileManager.assetFileRegex.hasMatch('name.ai'), false);
+    });
   });
 }

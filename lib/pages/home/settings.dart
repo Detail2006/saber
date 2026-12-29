@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/ai/ai_settings_dialog.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/app_info.dart';
 import 'package:saber/components/settings/nextcloud_profile.dart';
@@ -600,6 +601,12 @@ class _SettingsPageState extends State<SettingsPage> {
                       t.settings.prefDescriptions.allowInsecureConnections,
                   icon: Icons.private_connectivity,
                   pref: stows.allowInsecureConnections,
+                ),
+                SettingsButton(
+                  title: 'AI notes',
+                  subtitle: 'API key and models',
+                  icon: Icons.auto_awesome,
+                  onPressed: () => AiSettingsDialog.show(context),
                 ),
                 SettingsButton(
                   title: t.logs.viewLogs,

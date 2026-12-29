@@ -75,6 +75,21 @@ class Stows {
   final key = SecureStow('key', '', volatile: !_isOnMainIsolate);
   final iv = SecureStow('iv', '', volatile: !_isOnMainIsolate);
 
+  /// The API key used to turn handwritten pages into typed notes.
+  final aiApiKey = SecureStow('aiApiKey', '', volatile: !_isOnMainIsolate);
+  final aiModel = PlainStow(
+    'aiModel',
+    'gemini-4-hydrogen',
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Used if [aiModel] fails, e.g. because its budget ran out.
+  final aiBackupModel = PlainStow(
+    'aiBackupModel',
+    'Ornith-1.5-397B',
+    volatile: !_isOnMainIsolate,
+  );
+
   final pfp = PlainStow<Uint8List?>(
     'pfp',
     null,
