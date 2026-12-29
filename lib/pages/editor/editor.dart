@@ -34,6 +34,7 @@ import 'package:saber/components/toolbar/editor_bottom_sheet.dart';
 import 'package:saber/components/toolbar/editor_page_manager.dart';
 import 'package:saber/components/toolbar/toolbar.dart';
 import 'package:saber/data/ai/lecture_recorder.dart';
+import 'package:saber/data/ai/note_organizer.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
@@ -124,6 +125,9 @@ class EditorState extends State<Editor> {
 
   /// The page whose typed notes are open, or null if they're closed.
   int? _notesPageIndex;
+
+  /// Kept for showing a message after this page is closed.
+  ScaffoldMessengerState? _messenger;
 
   /// Whether the lecture recording panel is open.
   var _isLectureOpen = false;
@@ -219,8 +223,15 @@ class EditorState extends State<Editor> {
     super.initState();
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _messenger = ScaffoldMessenger.maybeOf(context);
+  }
+
   void _initAsync() async {
     final filePath = await widget.initialPath;
+    NoteOrganizer.onNoteOpened(filePath, _messenger);
     filenameTextEditingController.text = p.basename(filePath);
 
     if (needsNaming) {
@@ -2255,6 +2266,7 @@ class EditorState extends State<Editor> {
   }
 
   Future<void> _cleanUpAsync() async {
+    Uint8List? firstPage;
     try {
       if (_renameTimer?.isActive ?? false) {
         _renameTimer!.cancel();
@@ -2262,8 +2274,34 @@ class EditorState extends State<Editor> {
         filenameTextEditingController.dispose();
       }
       await saveToFile();
+      // The end of a recording is saved a little later
+      await _lectureRecorder.closed;
+      firstPage = await _getPageImageForOrganizer();
     } finally {
       coreInfo.dispose();
+    }
+
+    if (firstPage == null) return;
+    final newPath = await NoteOrganizer.organize(
+      notePath: coreInfo.filePath,
+      firstPage: firstPage,
+      messenger: _messenger,
+    );
+    // Study notes might still be on their way to this note's folder
+    if (newPath != null) coreInfo.filePath = newPath;
+  }
+
+  /// Returns the first page that isn't empty, or null if this note shouldn't
+  /// be filed by class.
+  Future<Uint8List?> _getPageImageForOrganizer() async {
+    try {
+      if (coreInfo.readOnly) return null;
+      if (!await NoteOrganizer.shouldOrganize(coreInfo.filePath)) return null;
+      final pageIndex = coreInfo.pages.indexWhere((page) => page.isNotEmpty);
+      return pageIndex < 0 ? null : await _getPageImageForNotes(pageIndex);
+    } catch (e, st) {
+      log.warning('Could not get a page for sorting', e, st);
+      return null;
     }
   }
 }

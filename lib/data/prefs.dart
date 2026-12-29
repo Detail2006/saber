@@ -96,6 +96,26 @@ class Stows {
     volatile: !_isOnMainIsolate,
   );
 
+  /// The semester's folder, which has a folder for each class in it.
+  final binderName = PlainStow('binderName', '', volatile: !_isOnMainIsolate);
+
+  /// One class per line, e.g. `ECEN 314: Signals and Systems`.
+  final classList = PlainStow('classList', '', volatile: !_isOnMainIsolate);
+
+  /// Whether to file new notes by class when they're closed.
+  final autoOrganize = PlainStow(
+    'autoOrganize',
+    true,
+    volatile: !_isOnMainIsolate,
+  );
+
+  /// Notes that the user moved back, one path per line.
+  final organizerSkippedNotes = PlainStow(
+    'organizerSkippedNotes',
+    '',
+    volatile: !_isOnMainIsolate,
+  );
+
   final speechModel = PlainStow(
     'speechModel',
     SpeechModel.parakeet,

@@ -102,6 +102,10 @@ class LectureRecorder extends ChangeNotifier {
   Future<void> _saving = Future.value();
   var _disposed = false;
 
+  /// Completes once everything is saved after calling [dispose].
+  Future<void> get closed => _closed;
+  Future<void> _closed = Future.value();
+
   void _update(LectureRecorderState state, {String? error}) {
     _state = state;
     _error = error;
@@ -230,7 +234,7 @@ class LectureRecorder extends ChangeNotifier {
     if (_state == .idle) {
       unawaited(_recorder?.dispose());
     } else {
-      unawaited(stop());
+      _closed = stop();
     }
     super.dispose();
   }

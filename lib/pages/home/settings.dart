@@ -7,6 +7,7 @@ import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/ai/ai_settings_dialog.dart';
+import 'package:saber/components/ai/binder_dialog.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/settings/app_info.dart';
 import 'package:saber/components/settings/nextcloud_profile.dart';
@@ -607,6 +608,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   subtitle: 'API key and models',
                   icon: Icons.auto_awesome,
                   onPressed: () => AiSettingsDialog.show(context),
+                ),
+                SettingsButton(
+                  title: 'Binder and classes',
+                  subtitle: 'File new notes by class',
+                  icon: Icons.folder_copy,
+                  onPressed: () => BinderDialog.show(context),
                 ),
                 SettingsButton(
                   title: t.logs.viewLogs,
