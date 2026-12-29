@@ -14,7 +14,7 @@ on:
       - pubspec.lock
       - pubspec.yaml
       - shaders/**
-      - test/ai_client_test.dart
+      - test/**
 
 concurrency:
   group: tablet-${{ github.ref }}
@@ -76,4 +76,4 @@ jobs:
           path: output/LectureNotes.apk
 
       - name: Test AI notes
-        run: flutter test test/ai_client_test.dart test/fm_assets_regex_test.dart
+        run: flutter test test/ai_client_test.dart test/lecture_recorder_test.dart test/fm_assets_regex_test.dart

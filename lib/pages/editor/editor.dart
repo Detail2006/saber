@@ -16,6 +16,7 @@ import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:pdfrx/pdfrx.dart';
+import 'package:saber/components/ai/lecture_panel.dart';
 import 'package:saber/components/ai/page_notes_panel.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_stroke.dart';
@@ -32,6 +33,7 @@ import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/toolbar/editor_bottom_sheet.dart';
 import 'package:saber/components/toolbar/editor_page_manager.dart';
 import 'package:saber/components/toolbar/toolbar.dart';
+import 'package:saber/data/ai/lecture_recorder.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
@@ -120,13 +122,22 @@ class EditorState extends State<Editor> {
     }
   }
 
-  /// The page whose typed notes are open, or null if the panel is closed.
+  /// The page whose typed notes are open, or null if they're closed.
   int? _notesPageIndex;
 
+  /// Whether the lecture recording panel is open.
+  var _isLectureOpen = false;
+
+  bool get _isPanelOpen => _notesPageIndex != null || _isLectureOpen;
+
+  late final _lectureRecorder = LectureRecorder(
+    getNotePath: () => coreInfo.filePath + Editor.extension,
+  );
+
   /// The width available to the canvas, which is smaller than the screen
-  /// when the notes panel is open beside it.
+  /// when a panel is open beside it.
   double get _canvasWidth {
-    if (_notesPageIndex != null) {
+    if (_isPanelOpen) {
       final width = _canvasGestureDetectorKey
           .currentState
           ?.containerBounds
@@ -1448,14 +1459,20 @@ class EditorState extends State<Editor> {
   /// already open.
   void _toggleNotesPanel() {
     final pageIndex = currentPageIndex;
-    _setNotesPage(_notesPageIndex == pageIndex ? null : pageIndex);
+    _setPanel(notesPageIndex: _notesPageIndex == pageIndex ? null : pageIndex);
   }
 
-  void _setNotesPage(int? notesPageIndex) {
+  void _toggleLecturePanel() => _setPanel(isLectureOpen: !_isLectureOpen);
+
+  /// Opens one panel, or closes both if called without arguments.
+  void _setPanel({int? notesPageIndex, bool isLectureOpen = false}) {
     final pageIndex = notesPageIndex ?? currentPageIndex;
-    final layoutChanges = (_notesPageIndex == null) != (notesPageIndex == null);
-    setState(() => _notesPageIndex = notesPageIndex);
-    if (!layoutChanges) return;
+    final wasPanelOpen = _isPanelOpen;
+    setState(() {
+      _notesPageIndex = notesPageIndex;
+      _isLectureOpen = isLectureOpen;
+    });
+    if (wasPanelOpen == _isPanelOpen) return;
 
     // The canvas is about to change size, so keep the same page in view
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1490,8 +1507,8 @@ class EditorState extends State<Editor> {
     }
   }
 
-  /// Places the typed notes beside [canvas], or below it on narrow screens.
-  Widget _withNotesPanel(Widget canvas) {
+  /// Places the open panel beside [canvas], or below it on narrow screens.
+  Widget _withPanel(Widget canvas) {
     final notesPageIndex = _notesPageIndex;
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -1508,7 +1525,16 @@ class EditorState extends State<Editor> {
                   pageIndex: notesPageIndex,
                   getNotePath: () => coreInfo.filePath + Editor.extension,
                   getPageImage: () => _getPageImageForNotes(notesPageIndex),
-                  onClose: () => _setNotesPage(null),
+                  onClose: _setPanel,
+                ),
+              )
+            else if (_isLectureOpen)
+              Expanded(
+                flex: 2,
+                child: LecturePanel(
+                  recorder: _lectureRecorder,
+                  getPageImage: () => _getPageImageForNotes(currentPageIndex),
+                  onClose: _setPanel,
                 ),
               ),
           ],
@@ -1748,7 +1774,7 @@ class EditorState extends State<Editor> {
                   child: SafeArea(
                     left: editorToolbarAlignment != .left,
                     right: editorToolbarAlignment != .right,
-                    child: _withNotesPanel(canvas),
+                    child: _withPanel(canvas),
                   ),
                 ),
                 readonlyBanner,
@@ -1766,7 +1792,7 @@ class EditorState extends State<Editor> {
             child: SafeArea(
               top: editorToolbarAlignment != .up,
               bottom: editorToolbarAlignment != .down,
-              child: _withNotesPanel(canvas),
+              child: _withPanel(canvas),
             ),
           ),
           toolbar,
@@ -1822,6 +1848,17 @@ class EditorState extends State<Editor> {
                   triggerSave: saveToFile,
                 ),
                 actions: [
+                  ListenableBuilder(
+                    listenable: _lectureRecorder,
+                    builder: (context, _) => IconButton(
+                      icon: const Icon(Icons.mic),
+                      color: _lectureRecorder.state == .idle
+                          ? null
+                          : colorScheme.error,
+                      tooltip: 'Record and catch up',
+                      onPressed: _toggleLecturePanel,
+                    ),
+                  ),
                   IconButton(
                     icon: const Icon(Icons.auto_awesome),
                     tooltip: 'Typed notes for this page',
@@ -2189,6 +2226,7 @@ class EditorState extends State<Editor> {
   @override
   void dispose() {
     unawaited(_cleanUpAsync());
+    _lectureRecorder.dispose();
 
     DynamicMaterialApp.removeFullscreenListener(_setState);
 

@@ -65,6 +65,20 @@ Transcribe this page of handwritten university lecture notes into Markdown.
 - If you can't read something, write [unclear] instead of guessing.
 ''';
 
+  static const _catchUpPrompt = r'''
+A student lost track during a live engineering lecture. Help them rejoin in under a minute of reading.
+Use only the transcript below and the photo of their current page, if there is one.
+
+- First, one sentence on the current topic.
+- Then up to 5 short bullets on what was just covered.
+- Then what to watch for next, but only if the professor said so.
+- Always include anything said about exams, homework or due dates.
+- Use $...$ for math.
+- The transcript is automatic and can mishear words and symbols. If it doesn't match the page, say so instead of guessing.
+
+TRANSCRIPT, oldest first:
+''';
+
   void close() => _http.close();
 
   Map<String, String> get _headers => {
@@ -73,13 +87,25 @@ Transcribe this page of handwritten university lecture notes into Markdown.
   };
 
   /// Turns a PNG of a page into Markdown notes.
-  Future<AiReply> readPage(Uint8List png) => _complete([
-    {'type': 'text', 'text': _pagePrompt},
-    {
-      'type': 'image_url',
-      'image_url': {'url': 'data:image/png;base64,${base64Encode(png)}'},
-    },
-  ]);
+  Future<AiReply> readPage(Uint8List png) =>
+      _complete([_text(_pagePrompt), _image(png)]);
+
+  /// Summarizes the last part of a lecture. [page] is a PNG.
+  Future<AiReply> catchUp({required String transcript, Uint8List? page}) =>
+      _complete([
+        _text('$_catchUpPrompt$transcript'),
+        if (page != null) _image(page),
+      ]);
+
+  static Map<String, Object> _text(String text) => {
+    'type': 'text',
+    'text': text,
+  };
+
+  static Map<String, Object> _image(Uint8List png) => {
+    'type': 'image_url',
+    'image_url': {'url': 'data:image/png;base64,${base64Encode(png)}'},
+  };
 
   Future<AiReply> _complete(List<Map<String, Object>> content) async {
     if (apiKey.isEmpty) throw const AiException('Add your API key first.');
@@ -182,7 +208,7 @@ Transcribe this page of handwritten university lecture notes into Markdown.
       throw const AiException("The server's answer couldn't be read.");
     }
     if (text.isEmpty) throw const AiException('The model returned no text.');
-    return cutOff ? '$text\n\n> The rest of this page was cut off.' : text;
+    return cutOff ? '$text\n\n> The rest was cut off.' : text;
   }
 
   static String _shorten(String s) =>

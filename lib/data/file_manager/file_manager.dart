@@ -39,8 +39,8 @@ class FileManager {
   static String _sanitisePath(String path) => File(path).path;
 
   /// A regex that matches the file names/paths of asset files,
-  /// including previews and typed page notes, e.g. `mynote.sbn2.1`.
-  static final assetFileRegex = RegExp(r'\.sbn2?\.(?:[\dp]+|ai)$');
+  /// including previews, typed page notes and transcripts, e.g. `mynote.sbn2.1`.
+  static final assetFileRegex = RegExp(r'\.sbn2?\.(?:[\dp]+|ai|speech)$');
 
   /// Forbidden names for files and directories (on any/all platforms).
   /// These patterns match the base name only (not the full path).
@@ -418,7 +418,7 @@ class FileManager {
           break;
         }
       }
-      for (final assetNumber in const ['p', 'ai']) {
+      for (final assetNumber in const ['p', 'ai', 'speech']) {
         final assetFile = getFile('$fromPath.$assetNumber');
         if (assetFile.existsSync()) {
           assets.add(assetNumber);
@@ -468,7 +468,7 @@ class FileManager {
       await Future.wait([
         for (final assetNumber in assets)
           deleteFile('$filePath.$assetNumber', alsoDeleteAssets: false),
-        for (final suffix in const ['p', 'ai'])
+        for (final suffix in const ['p', 'ai', 'speech'])
           if (getFile('$filePath.$suffix').existsSync())
             deleteFile('$filePath.$suffix', alsoDeleteAssets: false),
       ]);

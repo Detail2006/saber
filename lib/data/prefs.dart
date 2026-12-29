@@ -8,6 +8,7 @@ import 'package:perfect_freehand/perfect_freehand.dart';
 import 'package:saber/components/home/home_layout_button.dart';
 import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/components/navbar/responsive_navbar.dart';
+import 'package:saber/data/ai/speech_models.dart';
 import 'package:saber/data/codecs/base64_codec.dart';
 import 'package:saber/data/editor/recent_colors.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -92,6 +93,13 @@ class Stows {
   final aiBackupModel = PlainStow(
     'aiBackupModel',
     'ornith-ai/Ornith-1.5-397B',
+    volatile: !_isOnMainIsolate,
+  );
+
+  final speechModel = PlainStow(
+    'speechModel',
+    SpeechModel.parakeet,
+    codec: const EnumCodec(SpeechModel.values),
     volatile: !_isOnMainIsolate,
   );
 

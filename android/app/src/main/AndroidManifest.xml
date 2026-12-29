@@ -3,6 +3,12 @@
 
     <uses-permission android:name="android.permission.INTERNET"/>
 
+    <!-- Needed for recording lectures, also while the screen is off -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE"/>
+    <uses-permission android:name="android.permission.WAKE_LOCK"/>
+
     <!-- Needed for saving photos -->
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />
     <!-- Needed for reading files opened with the app -->
@@ -116,6 +122,11 @@
                 <data android:scheme="nc" />
             </intent-filter>
         </activity>
+
+        <service
+            android:name=".RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
        <!-- https://developer.android.com/guide/topics/resources/app-languages#android12-impl -->
        <service
