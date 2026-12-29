@@ -1533,7 +1533,15 @@ class EditorState extends State<Editor> {
                 flex: 2,
                 child: LecturePanel(
                   recorder: _lectureRecorder,
-                  getPageImage: () => _getPageImageForNotes(currentPageIndex),
+                  getTitle: () => coreInfo.fileName,
+                  getPageCount: () => coreInfo.pages.length,
+                  getCurrentPageIndex: () => currentPageIndex,
+                  getPageImage: _getPageImageForNotes,
+                  addHandwriting: (pdf) => EditorExporter.generatePdf(
+                    coreInfo,
+                    this.context,
+                    addTo: pdf,
+                  ),
                   onClose: _setPanel,
                 ),
               ),

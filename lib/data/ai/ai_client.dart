@@ -79,6 +79,24 @@ Use only the transcript below and the photo of their current page, if there is o
 TRANSCRIPT, oldest first:
 ''';
 
+  static const _finishPrompt = r'''
+Below are a student's typed-up pages from one engineering lecture, and an automatic transcript of what was said.
+Write study material in exactly this format:
+
+===SUMMARY===
+A summary of the whole lecture that the student can review from. Make it as long as the material needs, but don't pad it. Cover every topic, the key results and why they work. Use ### headings if there are several topics. If the professor mentioned exams, homework, due dates or common mistakes, end with a "### Don't miss" list.
+===PAGE 1===
+Things that were said about this page's topic that aren't written on it, such as explanations, intuition, examples, warnings or steps that were skipped. Use short bullets.
+===PAGE 2===
+The same for the next page, and so on.
+
+- Leave out a page if there's nothing to add. Never repeat what's already written on it.
+- Use only the pages and the transcript. Don't add facts of your own.
+- Use $...$ and $$...$$ for math.
+- The transcript can mishear words and symbols. Where it disagrees with a page, trust the page. If the page itself looks wrong, say so instead of silently correcting it.
+- If there's no transcript, only write the summary.
+''';
+
   void close() => _http.close();
 
   Map<String, String> get _headers => {
@@ -97,6 +115,26 @@ TRANSCRIPT, oldest first:
         if (page != null) _image(page),
       ]);
 
+  /// Writes a summary, and what was said but not written, for a whole lecture.
+  /// [pages] has the typed notes by page index.
+  Future<AiReply> finishLecture({
+    required Map<int, String> pages,
+    required String transcript,
+  }) {
+    final prompt = StringBuffer(_finishPrompt);
+    pages.forEach((pageIndex, markdown) {
+      prompt.write('\n--- PAGE ${pageIndex + 1} ---\n$markdown\n');
+    });
+    prompt.write(
+      '\n--- TRANSCRIPT ---\n${transcript.isEmpty ? 'None' : transcript}\n',
+    );
+    return _complete(
+      [_text(prompt.toString())],
+      maxTokens: 32768,
+      timeout: const Duration(minutes: 5),
+    );
+  }
+
   static Map<String, Object> _text(String text) => {
     'type': 'text',
     'text': text,
@@ -107,7 +145,11 @@ TRANSCRIPT, oldest first:
     'image_url': {'url': 'data:image/png;base64,${base64Encode(png)}'},
   };
 
-  Future<AiReply> _complete(List<Map<String, Object>> content) async {
+  Future<AiReply> _complete(
+    List<Map<String, Object>> content, {
+    int maxTokens = 8192,
+    Duration timeout = const Duration(seconds: 60),
+  }) async {
     if (apiKey.isEmpty) throw const AiException('Add your API key first.');
     if (!baseUrl.startsWith('https://'))
       throw const AiException('The server address must start with https://');
@@ -118,7 +160,10 @@ TRANSCRIPT, oldest first:
     for (final wanted in models) {
       final model = matchModel(wanted, available);
       try {
-        return AiReply(await _request(model, content), model);
+        return AiReply(
+          await _request(model, content, maxTokens, timeout),
+          model,
+        );
       } on _KeyRejected {
         throw const AiException('The API key was rejected. Check it and retry.');
       } on AiException catch (e) {
@@ -162,6 +207,8 @@ TRANSCRIPT, oldest first:
   Future<String> _request(
     String model,
     List<Map<String, Object>> content,
+    int maxTokens,
+    Duration timeout,
   ) async {
     final http.Response response;
     try {
@@ -174,11 +221,11 @@ TRANSCRIPT, oldest first:
               'messages': [
                 {'role': 'user', 'content': content},
               ],
-              'max_tokens': 8192,
+              'max_tokens': maxTokens,
               'stream': false,
             }),
           )
-          .timeout(const Duration(seconds: 60));
+          .timeout(timeout);
     } on TimeoutException {
       throw const AiException('The model took too long to answer.');
     } catch (e) {

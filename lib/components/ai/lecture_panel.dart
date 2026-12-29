@@ -1,29 +1,45 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:pdf/widgets.dart' as pw;
 import 'package:saber/components/ai/ai_settings_dialog.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/lecture_recorder.dart';
 import 'package:saber/data/ai/speech_models.dart';
+import 'package:saber/data/ai/study_notes.dart';
+import 'package:saber/data/ai/study_notes_pdf.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
 
 /// Records a lecture, shows what's being said, and summarizes the last few
-/// minutes for someone who lost track.
+/// minutes for someone who lost track. Afterwards, it makes study notes.
 class LecturePanel extends StatefulWidget {
   const new({
     super.key,
     required this.recorder,
+    required this.getTitle,
+    required this.getPageCount,
+    required this.getCurrentPageIndex,
     required this.getPageImage,
+    required this.addHandwriting,
     required this.onClose,
   });
 
   final LectureRecorder recorder;
 
-  /// Returns a PNG of the current page, or null if it's empty.
-  final Future<Uint8List?> Function() getPageImage;
+  final String Function() getTitle;
+  final int Function() getPageCount;
+  final int Function() getCurrentPageIndex;
+
+  /// Returns a PNG of a page, or null if it's empty.
+  final Future<Uint8List?> Function(int pageIndex) getPageImage;
+
+  /// Adds the original handwritten pages to a PDF.
+  final Future<void> Function(pw.Document pdf) addHandwriting;
 
   final VoidCallback onClose;
 
@@ -43,6 +59,13 @@ class _LecturePanelState extends State<LecturePanel> {
   String? _summaryError;
   var _summarizing = false;
 
+  /// The finished study notes, as Markdown.
+  String? _studyNotes;
+  String? _studyError;
+
+  /// What's being done right now to make or share study notes.
+  String? _studyStep;
+
   LectureRecorder get recorder => widget.recorder;
 
   @override
@@ -50,6 +73,7 @@ class _LecturePanelState extends State<LecturePanel> {
     super.initState();
     unawaited(recorder.load());
     unawaited(_checkModel());
+    unawaited(_loadStudyNotes());
     // Pick up a download that was started before the panel was closed
     if (SpeechModelStore.progress.value != null) unawaited(_download());
   }
@@ -97,7 +121,7 @@ class _LecturePanelState extends State<LecturePanel> {
         transcript: TranscriptStore.latest(recorder.entries, _catchUpDuration)
             .map((entry) => entry.text)
             .join('\n'),
-        page: await widget.getPageImage(),
+        page: await widget.getPageImage(widget.getCurrentPageIndex()),
       );
       summary = reply.text;
     } on AiException catch (e) {
@@ -116,6 +140,84 @@ class _LecturePanelState extends State<LecturePanel> {
     });
   }
 
+  Future<void> _loadStudyNotes() async {
+    final notes = await StudyNotes.load(recorder.getNotePath());
+    if (mounted) setState(() => _studyNotes ??= notes);
+  }
+
+  void _setStudyStep(String step) {
+    if (mounted) setState(() => _studyStep = step);
+  }
+
+  /// Runs [action] while showing [firstStep], and shows any error.
+  Future<void> _runStudyAction(
+    String firstStep,
+    Future<void> Function() action,
+  ) async {
+    setState(() {
+      _studyStep = firstStep;
+      _studyError = null;
+    });
+    String? error;
+    try {
+      await action();
+    } on AiException catch (e) {
+      error = e.message;
+    } catch (e, st) {
+      log.severe('Study notes failed', e, st);
+      error = 'Something went wrong. The logs in Settings have the details.';
+    }
+    if (!mounted) return;
+    setState(() {
+      _studyStep = null;
+      _studyError = error;
+    });
+  }
+
+  Future<void> _finishLecture() => _runStudyAction('Starting…', () async {
+    final client = await AiClient.fromSettings();
+    try {
+      final notes = await StudyNotes.make(
+        client: client,
+        title: widget.getTitle(),
+        getNotePath: recorder.getNotePath,
+        pageCount: widget.getPageCount(),
+        getPageImage: widget.getPageImage,
+        transcript: recorder.entries,
+        onStep: _setStudyStep,
+      );
+      if (mounted) setState(() => _studyNotes = notes);
+    } finally {
+      client.close();
+    }
+  });
+
+  Future<void> _sharePdf() => _runStudyAction('Making the PDF…', () async {
+    final pdf = await StudyNotesPdf.make(
+      _studyNotes!,
+      addHandwriting: widget.addHandwriting,
+    );
+    if (!mounted) return;
+    await FileManager.exportFile(
+      '${widget.getTitle()} study notes.pdf',
+      pdf,
+      context: context,
+    );
+  });
+
+  Future<void> _shareMarkdown() => _runStudyAction('Sharing…', () async {
+    final transcript = recorder.entries.map((entry) => entry.text).join('\n\n');
+    await FileManager.exportFile(
+      '${widget.getTitle()} study notes.md',
+      utf8.encode(
+        transcript.isEmpty
+            ? _studyNotes!
+            : '$_studyNotes\n---\n\n## Full transcript\n\n$transcript\n',
+      ),
+      context: context,
+    );
+  });
+
   @override
   Widget build(BuildContext context) {
     return Material(
@@ -126,7 +228,9 @@ class _LecturePanelState extends State<LecturePanel> {
           crossAxisAlignment: .stretch,
           children: [
             _header(context),
-            if (_summarizing || recorder.state == .starting)
+            if (_summarizing ||
+                _studyStep != null ||
+                recorder.state == .starting)
               const LinearProgressIndicator(),
             Expanded(child: _content(context)),
           ],
@@ -184,6 +288,7 @@ class _LecturePanelState extends State<LecturePanel> {
                       onPressed: _summarizing ? null : _catchUp,
                     ),
                   ),
+                if (recorder.state == .idle) ..._studyNotesActions(context),
                 if (_summaryError case final error?)
                   Text(error, style: errorStyle),
                 if (_summary case final summary?)
@@ -267,6 +372,36 @@ class _LecturePanelState extends State<LecturePanel> {
             style: TextStyle(color: ColorScheme.of(context).error),
           ),
       ],
+    ];
+  }
+
+  List<Widget> _studyNotesActions(BuildContext context) {
+    final isBusy = _studyStep != null;
+    final hasNotes = _studyNotes != null;
+    return [
+      if (hasNotes)
+        Wrap(
+          spacing: 8,
+          children: [
+            FilledButton.tonalIcon(
+              icon: const Icon(Icons.picture_as_pdf),
+              label: const Text('Share PDF'),
+              onPressed: isBusy ? null : _sharePdf,
+            ),
+            OutlinedButton(
+              onPressed: isBusy ? null : _shareMarkdown,
+              child: const Text('Share Markdown'),
+            ),
+          ],
+        ),
+      OutlinedButton.icon(
+        icon: const Icon(Icons.done_all),
+        label: Text(hasNotes ? 'Finish again' : 'Finish lecture'),
+        onPressed: isBusy ? null : _finishLecture,
+      ),
+      if (_studyStep case final step?) Text(step),
+      if (_studyError case final error?)
+        Text(error, style: TextStyle(color: ColorScheme.of(context).error)),
     ];
   }
 

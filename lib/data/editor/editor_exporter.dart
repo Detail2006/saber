@@ -30,8 +30,11 @@ abstract class EditorExporter {
 
   static Future<pw.Document> generatePdf(
     EditorCoreInfo coreInfo,
-    BuildContext context,
-  ) async {
+    BuildContext context, {
+
+    /// Adds the pages to this document instead of making a new one.
+    pw.Document? addTo,
+  }) async {
     if (coreInfo.pages.isNotEmpty && coreInfo.pages.last.isEmpty) {
       // don't export the empty last page
       coreInfo = coreInfo.copyWith(
@@ -39,7 +42,7 @@ abstract class EditorExporter {
       );
     }
 
-    final pdf = pw.Document();
+    final pdf = addTo ?? pw.Document();
 
     // screenshot each page
     final pool = Pool((Platform.numberOfProcessors ~/ 2).clamp(1, 4));

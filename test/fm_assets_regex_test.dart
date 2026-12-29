@@ -31,6 +31,7 @@ void main() {
     });
     test('matches page notes and transcripts', () {
       expect(FileManager.assetFileRegex.hasMatch('name.sbn2.speech'), true);
+      expect(FileManager.assetFileRegex.hasMatch('name.sbn2.md'), true);
       expect(FileManager.assetFileRegex.hasMatch('name.sbn2.ai'), true);
       expect(FileManager.assetFileRegex.hasMatch('name.ai'), false);
     });

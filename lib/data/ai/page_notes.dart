@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:logging/logging.dart';
+import 'package:mutex/mutex.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 
 /// The typed-up notes for one handwritten page.
@@ -35,6 +36,9 @@ abstract class PageNotesStore {
   static const extension = '.ai';
 
   static final log = Logger('PageNotesStore');
+
+  /// Stops two pages that finish together from overwriting each other.
+  static final _saveLock = Mutex();
 
   static String hashImage(Uint8List png) => sha256.convert(png).toString();
 
@@ -72,7 +76,10 @@ abstract class PageNotesStore {
     return samePlace;
   }
 
-  static Future<void> save(String notePath, PageNotes notes) async {
+  static Future<void> save(String notePath, PageNotes notes) =>
+      _saveLock.protect(() => _save(notePath, notes));
+
+  static Future<void> _save(String notePath, PageNotes notes) async {
     final all = await load(notePath);
     all.removeWhere(
       (other) =>
