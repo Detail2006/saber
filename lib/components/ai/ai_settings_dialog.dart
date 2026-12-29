@@ -25,6 +25,7 @@ class AiSettingsDialog extends StatefulWidget {
 
 class _AiSettingsDialogState extends State<AiSettingsDialog> {
   late final _apiKey = TextEditingController(text: stows.aiApiKey.value);
+  late final _baseUrl = TextEditingController(text: stows.aiBaseUrl.value);
   late final _model = TextEditingController(text: stows.aiModel.value);
   late final _backupModel = TextEditingController(
     text: stows.aiBackupModel.value,
@@ -32,6 +33,7 @@ class _AiSettingsDialogState extends State<AiSettingsDialog> {
 
   void _save() {
     stows.aiApiKey.value = _apiKey.text.trim();
+    stows.aiBaseUrl.value = _baseUrl.text.trim();
     stows.aiModel.value = _model.text.trim();
     stows.aiBackupModel.value = _backupModel.text.trim();
     Navigator.of(context).pop(true);
@@ -48,23 +50,29 @@ class _AiSettingsDialogState extends State<AiSettingsDialog> {
           children: [
             const Text(
               'Your key is kept in encrypted storage on this device. '
-              'Pages you read are sent to TAMU AI.',
+              'Pages you read are sent to the server below.',
             ),
             AdaptiveTextField(
               controller: _apiKey,
-              placeholder: 'TAMU API key',
+              placeholder: 'API key',
               isPassword: true,
               focusOrder: const NumericFocusOrder(1),
             ),
             AdaptiveTextField(
+              controller: _baseUrl,
+              placeholder: 'Server address',
+              keyboardType: .url,
+              focusOrder: const NumericFocusOrder(2),
+            ),
+            AdaptiveTextField(
               controller: _model,
               placeholder: 'Model',
-              focusOrder: const NumericFocusOrder(2),
+              focusOrder: const NumericFocusOrder(3),
             ),
             AdaptiveTextField(
               controller: _backupModel,
               placeholder: 'Backup model',
-              focusOrder: const NumericFocusOrder(3),
+              focusOrder: const NumericFocusOrder(4),
             ),
           ],
         ),
@@ -85,6 +93,7 @@ class _AiSettingsDialogState extends State<AiSettingsDialog> {
   @override
   void dispose() {
     _apiKey.dispose();
+    _baseUrl.dispose();
     _model.dispose();
     _backupModel.dispose();
     super.dispose();

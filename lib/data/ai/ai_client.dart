@@ -29,20 +29,19 @@ class AiClient {
   static Future<AiClient> fromSettings() async {
     await Future.wait([
       stows.aiApiKey.waitUntilRead(),
+      stows.aiBaseUrl.waitUntilRead(),
       stows.aiModel.waitUntilRead(),
       stows.aiBackupModel.waitUntilRead(),
     ]);
     return AiClient(
       apiKey: stows.aiApiKey.value.trim(),
-      baseUrl: defaultBaseUrl,
+      baseUrl: stows.aiBaseUrl.value.trim().replaceAll(RegExp(r'/+$'), ''),
       models: [
         stows.aiModel.value.trim(),
         stows.aiBackupModel.value.trim(),
       ].where((model) => model.isNotEmpty).toList(),
     );
   }
-
-  static const defaultBaseUrl = 'https://chat-api.tamu.ai/openai';
 
   static final log = Logger('AiClient');
 
@@ -84,6 +83,8 @@ Transcribe this page of handwritten university lecture notes into Markdown.
 
   Future<AiReply> _complete(List<Map<String, Object>> content) async {
     if (apiKey.isEmpty) throw const AiException('Add your API key first.');
+    if (!baseUrl.startsWith('https://'))
+      throw const AiException('The server address must start with https://');
     if (models.isEmpty) throw const AiException('Choose a model first.');
 
     final available = await _availableModels();

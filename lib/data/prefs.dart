@@ -77,6 +77,11 @@ class Stows {
 
   /// The API key used to turn handwritten pages into typed notes.
   final aiApiKey = SecureStow('aiApiKey', '', volatile: !_isOnMainIsolate);
+  final aiBaseUrl = PlainStow(
+    'aiBaseUrl',
+    'https://chat-api.tamu.ai/openai',
+    volatile: !_isOnMainIsolate,
+  );
   final aiModel = PlainStow(
     'aiModel',
     'gemini-4-hydrogen',
@@ -86,7 +91,7 @@ class Stows {
   /// Used if [aiModel] fails, e.g. because its budget ran out.
   final aiBackupModel = PlainStow(
     'aiBackupModel',
-    'Ornith-1.5-397B',
+    'ornith-ai/Ornith-1.5-397B',
     volatile: !_isOnMainIsolate,
   );
 
