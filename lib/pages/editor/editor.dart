@@ -151,6 +151,22 @@ class EditorState extends State<Editor> {
     return MediaQuery.sizeOf(context).width;
   }
 
+  bool get _isWhiteboard => coreInfo.filePath == Whiteboard.filePath;
+
+  /// The middle of the screen, in the coordinates of [page].
+  Offset _getScreenCenterOn(EditorPage page) {
+    final canvas =
+        _canvasGestureDetectorKey.currentContext?.findRenderObject()
+            as RenderBox?;
+    final renderBox = page.renderBox;
+    if (canvas == null || renderBox == null) {
+      return EditorPage.boardOrigin + const Offset(500, 500);
+    }
+    return renderBox.globalToLocal(
+      canvas.localToGlobal(canvas.size.center(.zero)),
+    );
+  }
+
   var history = EditorHistory();
 
   late bool needsNaming = widget.needsNaming && stows.editorPromptRename.value;
@@ -254,6 +270,13 @@ class EditorState extends State<Editor> {
       log.info('Loaded file as read-only: ${coreInfo.readOnlyReason}');
     }
 
+    if (_isWhiteboard) {
+      final board = EditorPage.boardFrom(coreInfo.pages);
+      coreInfo.pages
+        ..clear()
+        ..add(board);
+    }
+
     for (int pageIndex = 0; pageIndex < coreInfo.pages.length; pageIndex++) {
       listenToQuillChanges(coreInfo.pages[pageIndex].quill, pageIndex);
     }
@@ -331,6 +354,9 @@ class EditorState extends State<Editor> {
   /// Creates pages until the given page index exists,
   /// plus an extra blank page
   void createPage(int pageIndex) {
+    // The whiteboard is always a single page
+    if (_isWhiteboard && coreInfo.pages.isNotEmpty) return;
+
     while (pageIndex >= coreInfo.pages.length - 1) {
       final page = EditorPage();
       coreInfo.pages.add(page);
@@ -1105,6 +1131,7 @@ class EditorState extends State<Editor> {
     }
 
     if (!mounted) return;
+    if (_isWhiteboard) return; // never shown in a list, so needs no preview
     final page = coreInfo.pages.first;
     final previewHeight = page.previewHeight(lineHeight: coreInfo.lineHeight);
     final thumbnailSize = Size(720, 720 * previewHeight / page.size.width);
@@ -1187,6 +1214,19 @@ class EditorState extends State<Editor> {
     var triedToPickPdf = false;
 
     final images = <EditorImage>[];
+    final page = coreInfo.pages[currentPageIndex];
+    final imagePageSize = page.isBoard ? EditorPage.defaultSize : page.size;
+    final screenCenter = page.isBoard ? _getScreenCenterOn(page) : null;
+
+    /// Where to put the next image. The empty size is replaced
+    /// by the real size when the image loads.
+    Rect nextImageRect() => screenCenter == null
+        ? .zero
+        : (screenCenter +
+                  const Offset(-250, -250) +
+                  const Offset(40, 40) * images.length.toDouble()) &
+              .zero;
+
     for (final _PhotoInfo photoInfo in photoInfos) {
       if (photoInfo.extension.toLowerCase() == '.pdf') {
         triedToPickPdf = true;
@@ -1198,7 +1238,8 @@ class EditorState extends State<Editor> {
             svgString: utf8.decode(photoInfo.bytes),
             svgFile: null,
             pageIndex: currentPageIndex,
-            pageSize: coreInfo.pages[currentPageIndex].size,
+            pageSize: imagePageSize,
+            dstRect: nextImageRect(),
             onMoveImage: onMoveImage,
             onDeleteImage: onDeleteImage,
             onMiscChange: autosaveAfterDelay,
@@ -1213,7 +1254,8 @@ class EditorState extends State<Editor> {
             extension: photoInfo.extension,
             imageProvider: MemoryImage(photoInfo.bytes),
             pageIndex: currentPageIndex,
-            pageSize: coreInfo.pages[currentPageIndex].size,
+            pageSize: imagePageSize,
+            dstRect: nextImageRect(),
             onMoveImage: onMoveImage,
             onDeleteImage: onDeleteImage,
             onMiscChange: autosaveAfterDelay,
@@ -1438,6 +1480,7 @@ class EditorState extends State<Editor> {
   /// like selection bounds or the text cursor. It computes a dynamic [pixelRatio]
   /// to ensure high quality while averting Out-Of-Memory exceptions on large canvases.
   Future exportAsPng(BuildContext context) async {
+    final coreInfo = this.coreInfo.croppedToContent();
     final page = coreInfo.pages[currentPageIndex];
 
     const maxRasterizableSize = 3000.0;
@@ -1483,7 +1526,7 @@ class EditorState extends State<Editor> {
       _notesPageIndex = notesPageIndex;
       _isLectureOpen = isLectureOpen;
     });
-    if (wasPanelOpen == _isPanelOpen) return;
+    if (wasPanelOpen == _isPanelOpen || _isWhiteboard) return;
 
     // The canvas is about to change size, so keep the same page in view
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -1500,6 +1543,7 @@ class EditorState extends State<Editor> {
   /// Returns a PNG that's big enough to read handwriting from,
   /// or null if the page is empty.
   Future<Uint8List?> _getPageImageForNotes(int pageIndex) async {
+    final coreInfo = this.coreInfo.croppedToContent();
     if (pageIndex >= coreInfo.pages.length) return null;
     final page = coreInfo.pages[pageIndex];
     if (page.isEmpty) return null;
@@ -1883,6 +1927,7 @@ class EditorState extends State<Editor> {
                     tooltip: 'Typed notes for this page',
                     onPressed: _toggleNotesPanel,
                   ),
+                  if (!_isWhiteboard)
                   IconButton(
                     icon: const AdaptiveIcon(
                       icon: Icons.insert_page_break,
@@ -1900,6 +1945,7 @@ class EditorState extends State<Editor> {
                       );
                     }),
                   ),
+                  if (!_isWhiteboard)
                   IconButton(
                     icon: const AdaptiveIcon(
                       icon: Icons.grid_view,
@@ -2013,7 +2059,7 @@ class EditorState extends State<Editor> {
       }),
       pickPhotos: _pickPhotos,
       importPdf: importPdf,
-      canRasterPdf: Editor.canRasterPdf,
+      canRasterPdf: Editor.canRasterPdf && !_isWhiteboard,
       getIsWatchingServer: () => _watchServerTimer?.isActive ?? false,
       setIsWatchingServer: (bool watch) {
         if (watch) {
@@ -2060,7 +2106,7 @@ class EditorState extends State<Editor> {
         if (selectResult.pageIndex != pageIndex) return null;
         return selectResult;
       }(),
-      setAsBackground: (EditorImage image) {
+      setAsBackground: page.isBoard ? null : (EditorImage image) {
         if (page.backgroundImage != null) {
           // restore previous background image as normal image
           page.images.add(page.backgroundImage!);

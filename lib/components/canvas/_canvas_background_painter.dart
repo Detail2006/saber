@@ -13,6 +13,8 @@ class CanvasBackgroundPainter extends CustomPainter {
     this.primaryColor = Colors.blue,
     this.secondaryColor = Colors.red,
     this.preview = false,
+    this.isBoard = false,
+    this.visibleRect,
   });
 
   final bool invert;
@@ -29,6 +31,11 @@ class CanvasBackgroundPainter extends CustomPainter {
   /// Whether to draw the background pattern in a preview mode (more opaque).
   final bool preview;
 
+  /// Whether this is a whiteboard, where the pattern goes on in all directions
+  /// and only the part in [visibleRect] is drawn.
+  final bool isBoard;
+  final Rect? visibleRect;
+
   @override
   void paint(Canvas canvas, Size size) {
     final canvasRect = Offset.zero & size;
@@ -38,6 +45,28 @@ class CanvasBackgroundPainter extends CustomPainter {
     canvas.drawRect(canvasRect, paint);
 
     paint.strokeWidth = lineThickness.toDouble();
+
+    if (isBoard) {
+      final area = visibleRect?.intersect(canvasRect);
+      final points = area == null || area.isEmpty
+          ? null
+          : getBoardPoints(
+              pattern: backgroundPattern,
+              area: area,
+              lineHeight: lineHeight,
+            );
+      if (points != null) {
+        final isDots = backgroundPattern == .dots;
+        paint.color = primaryColor.withValues(alpha: 0.2);
+        if (isDots) {
+          paint.strokeCap = .round;
+          paint.strokeWidth *= 8 / 3;
+        }
+        canvas.drawRawPoints(isDots ? .points : .lines, points, paint);
+        return;
+      }
+      if (area == null) return;
+    }
 
     if (backgroundPattern.requiresClipping) {
       canvas.save();
@@ -75,7 +104,43 @@ class CanvasBackgroundPainter extends CustomPainter {
       oldDelegate.backgroundPattern != backgroundPattern ||
       oldDelegate.lineHeight != lineHeight ||
       oldDelegate.primaryColor != primaryColor ||
-      oldDelegate.secondaryColor != secondaryColor;
+      oldDelegate.secondaryColor != secondaryColor ||
+      oldDelegate.isBoard != isBoard ||
+      oldDelegate.visibleRect != visibleRect;
+
+  /// The dots, or the ends of the lines, that cover [area] of a whiteboard.
+  /// Returns null if this [pattern] needs a page with edges.
+  static Float32List? getBoardPoints({
+    required CanvasBackgroundPattern pattern,
+    required Rect area,
+    required int lineHeight,
+  }) {
+    if (lineHeight <= 0) return null;
+
+    // Draw a sparser pattern when zoomed out
+    final step = lineHeight * (area.longestSide > 7000 ? 4.0 : 1.0);
+    final firstX = (area.left / step).ceil(), lastX = (area.right / step).floor();
+    final firstY = (area.top / step).ceil(), lastY = (area.bottom / step).floor();
+
+    final points = <double>[];
+    switch (pattern) {
+      case .dots:
+        for (int y = firstY; y <= lastY; ++y)
+          for (int x = firstX; x <= lastX; ++x)
+            points
+              ..add(x * step)
+              ..add(y * step);
+      case .lined || .collegeLtr || .collegeRtl || .grid:
+        for (int y = firstY; y <= lastY; ++y)
+          points.addAll([area.left, y * step, area.right, y * step]);
+        if (pattern == .grid)
+          for (int x = firstX; x <= lastX; ++x)
+            points.addAll([x * step, area.top, x * step, area.bottom]);
+      default:
+        return null;
+    }
+    return Float32List.fromList(points);
+  }
 
   static Iterable<PatternElement> getPatternElements({
     required CanvasBackgroundPattern pattern,

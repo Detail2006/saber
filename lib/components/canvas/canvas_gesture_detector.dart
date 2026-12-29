@@ -75,6 +75,9 @@ class CanvasGestureDetector extends StatefulWidget {
   static const kMinScale = 0.3;
   static const kMaxScale = 10.0;
 
+  /// The minimum scale on a whiteboard.
+  static const kMinBoardScale = 0.1;
+
   static double getTopOfPage({
     required int pageIndex,
     required List<EditorPage> pages,
@@ -146,6 +149,38 @@ class CanvasGestureDetector extends StatefulWidget {
 class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
   late var containerBounds = const BoxConstraints();
 
+  bool get _isBoard => widget.pages.isNotEmpty && widget.pages.first.isBoard;
+  double get _minScale => _isBoard
+      ? CanvasGestureDetector.kMinBoardScale
+      : CanvasGestureDetector.kMinScale;
+
+  /// Moves to everything that's been drawn on the whiteboard, zooming out if
+  /// needed.
+  void showWholeBoard() {
+    if (!_isBoard) return;
+
+    final viewSize = containerBounds.biggest.isFinite
+        ? containerBounds.biggest
+        : const Size(1000, 700);
+    final content =
+        widget.pages.first.contentBounds?.inflate(40) ??
+        EditorPage.boardOrigin & viewSize;
+    final scale =
+        zoomLockedValue ??
+        min(
+          viewSize.width / content.width,
+          viewSize.height / content.height,
+        ).clamp(CanvasGestureDetector.kMinBoardScale, 1.0);
+    final translation =
+        viewSize.center(.zero) -
+        content.center.translate(0, Editor.gapBetweenPages * 2) * scale;
+    widget._transformationController.value = Matrix4.translationValues(
+      translation.dx,
+      translation.dy,
+      0,
+    )..scaleByDouble(scale, scale, scale, 1);
+  }
+
   /// If zooming is locked, this is the zoom level.
   /// Otherwise, this is null.
   late double? zoomLockedValue = stows.lastZoomLock.value
@@ -165,6 +200,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         scaleDelta: 0.1,
         transformation: widget._transformationController.value,
         containerBounds: containerBounds,
+        minScale: _minScale,
       ) ??
       widget._transformationController.value;
   void zoomOut() => widget._transformationController.value =
@@ -172,6 +208,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
         scaleDelta: -0.1,
         transformation: widget._transformationController.value,
         containerBounds: containerBounds,
+        minScale: _minScale,
       ) ??
       widget._transformationController.value;
   @visibleForTesting
@@ -179,11 +216,12 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     required double scaleDelta,
     required Matrix4 transformation,
     required BoxConstraints containerBounds,
+    double minScale = CanvasGestureDetector.kMinScale,
   }) {
     final oldScale = transformation.approxScale;
     final newScale = oldScale + scaleDelta;
 
-    if (newScale < CanvasGestureDetector.kMinScale) return null;
+    if (newScale < minScale) return null;
     if (newScale > CanvasGestureDetector.kMaxScale) return null;
 
     final center = Vector3(
@@ -333,6 +371,8 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
       if (zoomLockedValue != null) {
         zoomLockedValue = transformCacheItem.transform.approxScale;
       }
+    } else if (_isBoard) {
+      showWholeBoard();
     } else if (widget.initialPageIndex != null) {
       // if we're opening a different note, scroll to the last recorded page
       CanvasGestureDetector.scrollToPage(
@@ -362,6 +402,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
     // allow 0.001 leeway for floating point error
     if (diffFrom1 < 0.05 && diffFrom1 > 0.001)
       _snapZoomTimer = Timer(const Duration(milliseconds: 200), resetZoom);
+
+    // a whiteboard can be scrolled in any direction
+    if (_isBoard) return;
 
     if (scale < 1) {
       // horizontally center pages if zoomed out
@@ -489,7 +532,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                 this.containerBounds = containerBounds;
 
                 return InteractiveCanvasViewer.builder(
-                  minScale: zoomLockedValue ?? CanvasGestureDetector.kMinScale,
+                  minScale: zoomLockedValue ?? _minScale,
                   maxScale: zoomLockedValue ?? CanvasGestureDetector.kMaxScale,
                   panEnabled: !singleFingerPanLock,
                   panAxis: axisAlignedPanLock ? .aligned : .free,
@@ -501,8 +544,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                   // past the size of the page (for minScale < 1)
                   boundaryMargin: .symmetric(
                     vertical: 0,
-                    horizontal: screenSize.width * 2,
+                    horizontal: _isBoard ? 0 : screenSize.width * 2,
                   ),
+                  unboundedWidth: _isBoard,
 
                   transformationController: widget._transformationController,
 
@@ -518,7 +562,9 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
                       pageBuilder: widget.pageBuilder,
                       placeholderPageBuilder: widget.placeholderPageBuilder,
                       boundingBox: _axisAlignedBoundingBox(viewport),
-                      containerWidth: containerBounds.maxWidth,
+                      containerWidth: _isBoard
+                          ? double.infinity
+                          : containerBounds.maxWidth,
                     );
                   },
                 );
@@ -537,6 +583,7 @@ class CanvasGestureDetectorState extends State<CanvasGestureDetector> {
               stows.lastZoomLock.value = zoomLock;
             }),
             resetZoom: zoomLockedValue != null ? null : resetZoom,
+            showWholeBoard: _isBoard ? showWholeBoard : null,
             singleFingerPanLock: singleFingerPanLock,
             setSingleFingerPanLock: (bool singleFingerPanLock) => setState(() {
               this.singleFingerPanLock = singleFingerPanLock;
@@ -601,6 +648,17 @@ class _PagesBuilder extends StatelessWidget {
   final Rect boundingBox;
   final double containerWidth;
 
+  /// Rounds [rect] so that it doesn't change with every small movement.
+  static Rect _roundOutwards(Rect rect) {
+    const chunk = 1000;
+    return Rect.fromLTRB(
+      (rect.left / chunk).floorToDouble() * chunk,
+      (rect.top / chunk).floorToDouble() * chunk,
+      (rect.right / chunk).ceilToDouble() * chunk,
+      (rect.bottom / chunk).ceilToDouble() * chunk,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final List<Widget> children = [
@@ -624,6 +682,10 @@ class _PagesBuilder extends StatelessWidget {
       final shouldRender = isFocused || isInViewport;
 
       page.isRendered = shouldRender;
+      if (page.isBoard)
+        page.visibleRect = _roundOutwards(
+          boundingBox.translate(0, -topOfPage),
+        ).intersect(Offset.zero & page.size);
       children.add(
         shouldRender
             ? pageBuilder(context, pageIndex)

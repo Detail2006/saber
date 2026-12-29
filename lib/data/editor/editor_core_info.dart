@@ -534,6 +534,13 @@ class EditorCoreInfo {
     assetCache.dispose();
   }
 
+  /// Shrinks a whiteboard to what's on it. See [EditorPage.croppedToContent].
+  EditorCoreInfo croppedToContent() => pages.any((page) => page.isBoard)
+      ? copyWith(
+          pages: [for (final page in pages) page.croppedToContent()],
+        )
+      : this;
+
   EditorCoreInfo copyWith({
     String? filePath,
     ReadOnlyReason? readOnlyReason,

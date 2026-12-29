@@ -171,7 +171,7 @@ class _MoveNoteDialogState extends State<_MoveNoteDialog> {
                 slivers: [
                   GridFolders(
                     isAtRoot: currentFolder == '/',
-                    crossAxisCount: 3,
+                    parentPath: currentFolder.replaceFirst(RegExp(r'/$'), ''),
                     onTap: (String folder) {
                       setState(() {
                         if (folder == '..') {

@@ -76,4 +76,4 @@ jobs:
           path: output/LectureNotes.apk
 
       - name: Test AI notes
-        run: flutter test test/ai_client_test.dart test/lecture_recorder_test.dart test/study_notes_test.dart test/note_organizer_test.dart test/fm_assets_regex_test.dart
+        run: flutter test test/ai_client_test.dart test/lecture_recorder_test.dart test/study_notes_test.dart test/note_organizer_test.dart test/fm_assets_regex_test.dart test/folder_cover_test.dart test/whiteboard_test.dart test/browse_navigation_test.dart test/editor_zoom_test.dart test/canvas_transform_cache_test.dart

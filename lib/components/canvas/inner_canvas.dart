@@ -134,6 +134,8 @@ class _InnerCanvasState extends State<InnerCanvas> {
           lineThickness: widget.coreInfo.lineThickness,
           primaryColor: primaryColor,
           secondaryColor: secondaryColor,
+          isBoard: page.isBoard,
+          visibleRect: page.visibleRect,
         ),
         foregroundPainter: CanvasPainter(
           repaint: widget.redrawPageListenable,
@@ -167,11 +169,10 @@ class _InnerCanvasState extends State<InnerCanvas> {
                     isBackground: true,
                     readOnly: true,
                   ),
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  width: widget.width,
-                  height: widget.height,
+                Positioned.fromRect(
+                  rect:
+                      page.textArea ??
+                      Offset.zero & Size(widget.width, widget.height),
                   child: IgnorePointer(
                     ignoring: widget.coreInfo.readOnly || !widget.textEditing,
                     child: quillEditor,

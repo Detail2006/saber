@@ -15,6 +15,7 @@ class CanvasHud extends HookWidget {
     required this.zoomLock,
     required this.setZoomLock,
     required this.resetZoom,
+    this.showWholeBoard,
     required this.singleFingerPanLock,
     required this.setSingleFingerPanLock,
     required this.axisAlignedPanLock,
@@ -25,6 +26,9 @@ class CanvasHud extends HookWidget {
   final bool zoomLock;
   final ValueChanged<bool> setZoomLock;
   final VoidCallback? resetZoom;
+
+  /// Goes back to what's been drawn. Only used for the whiteboard.
+  final VoidCallback? showWholeBoard;
   final bool singleFingerPanLock;
   final ValueChanged<bool> setSingleFingerPanLock;
   final bool axisAlignedPanLock;
@@ -97,6 +101,17 @@ class CanvasHud extends HookWidget {
                 ),
               ),
             ),
+            if (showWholeBoard case final showWholeBoard?)
+              Positioned(
+                top: 45,
+                right: 5,
+                child: CanvasGestureLockBtn(
+                  lock: false,
+                  setLock: (_) => showWholeBoard(),
+                  icon: Icons.fit_screen,
+                  tooltip: 'Show everything',
+                ),
+              ),
             Positioned(
               top: 5,
               right: 5,

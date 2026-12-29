@@ -50,7 +50,8 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.alignment,
     this.trackpadScrollCausesScale = false,
     required Widget this.child,
-  }) : assert(minScale > 0),
+  }) : unboundedWidth = false,
+       assert(minScale > 0),
        assert(interactionEndFrictionCoefficient > 0),
        assert(minScale.isFinite),
        assert(maxScale > 0),
@@ -97,6 +98,7 @@ class InteractiveCanvasViewer extends StatefulWidget {
     this.alignment,
     this.trackpadScrollCausesScale = false,
     required InteractiveCanvasViewerWidgetBuilder this.builder,
+    this.unboundedWidth = false,
   }) : assert(minScale > 0),
        assert(interactionEndFrictionCoefficient > 0),
        assert(minScale.isFinite),
@@ -154,6 +156,9 @@ class InteractiveCanvasViewer extends StatefulWidget {
   /// Defaults to [EdgeInsets.zero], which results in boundaries that are the
   /// exact same size and position as the [child].
   final EdgeInsets boundaryMargin;
+
+  /// Whether the child can be wider than the viewport.
+  final bool unboundedWidth;
 
   /// Builds the child of this widget.
   ///
@@ -1100,6 +1105,7 @@ class _InteractiveCanvasViewerState extends State<InteractiveCanvasViewer>
             childKey: _childKey,
             clipBehavior: widget.clipBehavior,
             constrained: widget.constrained,
+            unboundedWidth: widget.unboundedWidth,
             alignment: widget.alignment,
             matrix: matrix,
             child: widget.builder!(
@@ -1135,6 +1141,7 @@ class _InteractiveCanvasViewerBuilt extends StatelessWidget {
     required this.childKey,
     required this.clipBehavior,
     required this.constrained,
+    this.unboundedWidth = false,
     required this.matrix,
     required this.alignment,
   });
@@ -1143,6 +1150,7 @@ class _InteractiveCanvasViewerBuilt extends StatelessWidget {
   final GlobalKey childKey;
   final Clip clipBehavior;
   final bool constrained;
+  final bool unboundedWidth;
   final Matrix4 matrix;
   final Alignment? alignment;
 
@@ -1159,7 +1167,7 @@ class _InteractiveCanvasViewerBuilt extends StatelessWidget {
         alignment: .topLeft,
         minWidth: 0,
         minHeight: 0,
-        // maxWidth: double.infinity,
+        maxWidth: unboundedWidth ? double.infinity : null,
         maxHeight: double.infinity,
         child: child,
       );

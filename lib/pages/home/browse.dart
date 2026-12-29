@@ -156,7 +156,7 @@ class _BrowsePageState extends State<BrowsePage> {
           const SliverPadding(padding: .only(bottom: 16)),
           GridFolders(
             isAtRoot: path?.isEmpty ?? true,
-            crossAxisCount: crossAxisCount,
+            parentPath: path ?? '',
             onTap: onDirectoryTap,
             createFolder: createFolder,
             doesFolderExist: (String folderName) {

@@ -6,6 +6,8 @@ import 'dart:ui' show FragmentShader;
 import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
+import 'package:saber/components/canvas/_circle_stroke.dart';
+import 'package:saber/components/canvas/_rectangle_stroke.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
@@ -30,6 +32,26 @@ class EditorPage extends ChangeNotifier implements HasSize {
     final sf = sqrt(_defaultArea / prospectiveArea);
     return Size(width * sf, height * sf);
   }
+
+  /// The size of a whiteboard: about 30 tablet screens across, so it feels
+  /// endless without needing to grow while you're drawing.
+  static const boardSize = Size(40000, 40000);
+
+  /// Where a whiteboard starts, near the middle of [boardSize].
+  static const boardOrigin = Offset(19500, 19000);
+
+  /// Whether this is a whiteboard, which is far too big to fit to the screen
+  /// or to take a picture of. See [croppedToContent].
+  bool get isBoard => size == boardSize;
+
+  /// The part of a whiteboard that's near the screen, in page coordinates.
+  /// This is only used to avoid drawing the whole background pattern.
+  Rect? visibleRect;
+
+  /// Where the typed text goes, or null if it fills the page.
+  Rect? get textArea =>
+      _textArea ?? (isBoard ? boardOrigin & const Size(1000, 14000) : null);
+  final Rect? _textArea;
 
   @override
   final Size size;
@@ -118,6 +140,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     List<EditorImage>? images,
     QuillStruct? quill,
     this.backgroundImage,
+    this._textArea,
   }) : assert(
          (size == null) || (width == null && height == null),
          "size and width/height shouldn't both be specified",
@@ -320,13 +343,145 @@ class EditorPage extends ChangeNotifier implements HasSize {
     List<EditorImage>? images,
     QuillStruct? quill,
     EditorImage? backgroundImage,
+    Rect? textArea,
   }) => EditorPage(
     size: size ?? this.size,
     strokes: strokes ?? this.strokes,
     images: images ?? this.images,
     quill: quill ?? this.quill,
     backgroundImage: backgroundImage ?? this.backgroundImage,
+    textArea: textArea ?? _textArea,
   );
+
+  /// Puts everything on [pages] onto one whiteboard, one below the other.
+  ///
+  /// The strokes and images are moved, not copied, so [pages] shouldn't be used
+  /// afterwards.
+  factory boardFrom(List<EditorPage> pages) {
+    if (pages.isNotEmpty &&
+        pages.first.isBoard &&
+        pages.skip(1).every((page) => page.isEmpty)) {
+      return pages.first;
+    }
+
+    final strokes = <Stroke>[];
+    final images = <EditorImage>[];
+    var offset = boardOrigin;
+    for (final page in pages) {
+      final pageOffset = page.isBoard ? Offset.zero : offset;
+
+      final background = page.backgroundImage;
+      if (background != null) {
+        final fitted = applyBoxFit(
+          background.backgroundFit,
+          background.naturalSize.isEmpty ? page.size : background.naturalSize,
+          page.size,
+        ).destination;
+        background.dstRect = Alignment.center
+            .inscribe(fitted, Offset.zero & page.size)
+            .shift(pageOffset);
+        images.add(background);
+      }
+      for (final image in page.images)
+        images.add(image..dstRect = image.dstRect.shift(pageOffset));
+      for (final stroke in page.strokes)
+        strokes.add(
+          stroke
+            ..shift(pageOffset)
+            ..page = const HasSize(boardSize),
+        );
+
+      if (!page.isBoard) offset += Offset(0, page.size.height + 16);
+    }
+
+    final withText = pages
+        .where((page) => !page.quill.controller.document.isEmpty())
+        .toList();
+    final QuillStruct? quill;
+    if (withText.length > 1) {
+      quill = QuillStruct(
+        controller: QuillController(
+          document: Document.fromDelta(
+            withText
+                .map((page) => page.quill.controller.document.toDelta())
+                .reduce((all, next) => all.concat(next)),
+          ),
+          selection: const TextSelection.collapsed(offset: 0),
+        ),
+        focusNode: FocusNode(debugLabel: 'Quill Focus Node'),
+      );
+    } else {
+      quill = withText.firstOrNull?.quill;
+    }
+
+    return EditorPage(
+        size: boardSize,
+        strokes: strokes,
+        images: images,
+        quill: quill,
+      )
+      ..updatePageIndex(0)
+      ..sortStrokes();
+  }
+
+  /// The smallest rectangle around everything on this page,
+  /// or null if there's nothing on it.
+  Rect? get contentBounds {
+    Rect? bounds;
+    void include(Rect rect) {
+      if (rect.isEmpty || !rect.isFinite) return;
+      bounds = bounds?.expandToInclude(rect) ?? rect;
+    }
+
+    for (final stroke in strokes) {
+      if (stroke.isEmpty) continue;
+      include(switch (stroke) {
+        CircleStroke(:final center, :final radius) => Rect.fromCircle(
+          center: center,
+          radius: radius + stroke.options.size,
+        ),
+        RectangleStroke(:final rect) => rect.inflate(stroke.options.size),
+        _ => stroke.lowQualityPath.getBounds(),
+      });
+    }
+    for (final image in images) include(image.dstRect);
+    if (!quill.controller.document.isEmpty()) {
+      final area = textArea ?? Offset.zero & size;
+      // Assume that a line wraps after about 60 characters
+      final lines = quill.controller.document
+          .toPlainText()
+          .split('\n')
+          .fold(0, (total, line) => total + 1 + line.length ~/ 60);
+      include(area.topLeft & Size(area.width, min(area.height, lines * 60.0)));
+    }
+    return bounds;
+  }
+
+  /// A copy of this whiteboard that's only as big as what's on it, so that it
+  /// can be exported. Normal pages are returned as they are.
+  EditorPage croppedToContent() {
+    if (!isBoard) return this;
+
+    final crop =
+        contentBounds?.inflate(40) ??
+        boardOrigin & const Size(defaultWidth, defaultHeight);
+    return copyWith(
+      size: crop.size,
+      strokes: [
+        for (final stroke in strokes)
+          stroke.copy()
+            ..shift(-crop.topLeft)
+            ..page = HasSize(crop.size),
+      ],
+      images: [
+        for (final image in images)
+          image.copy()
+            ..newImage = false
+            ..dstRect = image.dstRect.shift(-crop.topLeft),
+      ],
+      textArea: textArea!.shift(-crop.topLeft),
+    );
+  }
 
   /// Clones this page for use in a screenshot.
   ///

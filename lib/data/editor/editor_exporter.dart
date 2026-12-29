@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 import 'dart:ui' as ui;
 
 import 'package:flutter_quill/flutter_quill.dart';
@@ -41,6 +42,8 @@ abstract class EditorExporter {
         pages: coreInfo.pages.toList()..removeLast(),
       );
     }
+
+    coreInfo = coreInfo.croppedToContent();
 
     final pdf = addTo ?? pw.Document();
 
@@ -168,6 +171,9 @@ abstract class EditorExporter {
     double? cropHeight,
     double pixelRatio = 2,
   }) async {
+    if (coreInfo.pages[pageIndex].isBoard) {
+      coreInfo = coreInfo.croppedToContent();
+    }
     final page = coreInfo.pages[pageIndex].cloneForRasterization(
       rasterizeAllStrokes: rasterizeAllStrokes,
     );
@@ -181,6 +187,8 @@ abstract class EditorExporter {
 
     try {
       targetSize ??= page.size;
+      // A whiteboard can have things that are very far apart
+      pixelRatio = min(pixelRatio, 8000 / targetSize.longestSide);
       coreInfo = coreInfo.copyWith(
         pages: [for (var i = 0; i < coreInfo.pages.length; ++i) page],
       );
