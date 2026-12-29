@@ -1,0 +1,79 @@
+name: Build for my tablet
+
+# A quick arm64-only build of this fork. Runs by itself when the app changes.
+on:
+  push:
+    branches:
+      - lecture-notes
+    paths:
+      - .github/workflows/tablet.yml
+      - android/**
+      - assets/**
+      - lib/**
+      - packages/**
+      - pubspec.lock
+      - pubspec.yaml
+      - shaders/**
+      - test/ai_client_test.dart
+
+concurrency:
+  group: tablet-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: "./.github/shared_workflows/install_apt_dependencies"
+
+      - name: Setup Flutter
+        uses: adil192/setup-flutter-submodule@v3
+        with:
+          flutter-path: submodules/flutter
+
+      - name: Setup cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: |
+            .dart_tool/
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: tablet-${{ hashFiles('pubspec.lock', 'android/**/*.kts', 'android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: tablet-
+
+      - name: Setup Android build tools
+        run: |
+          ANDROID_NDK=/usr/local/lib/android/sdk/ndk/29.0.14206865
+          echo "ANDROID_NDK=$ANDROID_NDK" >> $GITHUB_ENV
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK" >> $GITHUB_ENV
+          echo "ANDROID_NDK_ROOT=$ANDROID_NDK" >> $GITHUB_ENV
+          echo "JAVA_HOME=$JAVA_HOME_25_X64" >> $GITHUB_ENV
+
+      - run: flutter config --no-cli-animations
+
+      - name: Build apk
+        run: flutter build apk --target-platform android-arm64
+
+      - name: Rename apk
+        run: |
+          mkdir -p output
+          mv build/app/outputs/flutter-apk/app-release.apk output/LectureNotes.apk
+
+      - name: Upload apk
+        uses: actions/upload-artifact@v7
+        with:
+          name: LectureNotes
+          path: output/LectureNotes.apk
+
+      - name: Test AI notes
+        run: flutter test test/ai_client_test.dart test/fm_assets_regex_test.dart
