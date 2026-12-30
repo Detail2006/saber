@@ -100,6 +100,26 @@ The same for the next page, and so on.
 - If there's no transcript, only write the summary.
 ''';
 
+  static const _flashcardsPrompt = r'''
+Turn the typed notes below into flashcards for active recall.
+Write each card in exactly this plain-text format, with a blank line between cards:
+
+===Q===
+the question
+===A===
+the answer
+
+Rules:
+- Use only what is written in the notes. Never add facts, examples or steps that aren't there.
+- Ask questions that test understanding, not just recognition.
+- Keep answers short, but show the full working for any maths.
+- Use $...$ for inline maths and $$...$$ for displayed maths.
+- Make as many cards as the notes need, but do not pad them out.
+- Output only the cards, with no introduction or commentary.
+
+TYPED NOTES:
+''';
+
   static const _chooseClassPrompt = r'''
 Decide which class this student's note belongs to. The image is its first page.
 Go by the topic. A course number written on the page or in the title is the strongest clue.
@@ -121,6 +141,10 @@ CLASSES:
   /// Turns a PNG of a page into Markdown notes.
   Future<AiReply> readPage(Uint8List png) =>
       _complete([_text(_pagePrompt), _image(png)]);
+
+  /// Turns a page's typed notes into question and answer flashcards.
+  Future<AiReply> flashcards(String markdown) =>
+      _complete([_text('$_flashcardsPrompt$markdown')]);
 
   /// Summarizes the last part of a lecture. [page] is a PNG.
   Future<AiReply> catchUp({required String transcript, Uint8List? page}) =>

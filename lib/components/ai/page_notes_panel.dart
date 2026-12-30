@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/ai/ai_settings_dialog.dart';
+import 'package:saber/components/ai/flashcards_screen.dart';
+import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/ai/flashcards.dart';
 import 'package:saber/data/ai/page_notes.dart';
 
 /// Shows typed-up notes for one page, reading the page first if needed.
@@ -52,6 +57,9 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
 
   /// Whether the page was edited after [_notes] were made.
   var _outdated = false;
+
+  var _cardsBusy = false;
+  String? _cardsError;
 
   @override
   void initState() {
@@ -120,6 +128,172 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
     if (saved && mounted && _notes == null && !_busy) await _load();
   }
 
+  /// Makes this page's flashcards (or remakes them if the page changed), then
+  /// opens the study screen. Keeps any old cards if making new ones fails.
+  Future<void> _flashcards() async {
+    if (_cardsBusy || _busy) return;
+    setState(() {
+      _cardsBusy = true;
+      _cardsError = null;
+    });
+
+    String? error;
+    try {
+      final png = await widget.getPageImage();
+      if (!mounted) return;
+      if (png == null) {
+        error = 'This page is empty, so there are no notes to make cards from.';
+      } else {
+        final hash = PageNotesStore.hashImage(png);
+        var notes = await _ensureNotes(png, hash);
+        if (!mounted) return;
+        if (notes == null) {
+          error = 'This page has no typed notes to make cards from.';
+        } else {
+          final allCards = await FlashcardsStore.load(widget.getNotePath());
+          if (!mounted) return;
+          final pageCards = FlashcardsStore.forPage(allCards, widget.pageIndex);
+          var outdated =
+              pageCards.isNotEmpty && pageCards.first.imageHash != notes.imageHash;
+
+          if (outdated) {
+            final confirmed = await _confirmRemake();
+            if (!mounted) return;
+            if (confirmed) {
+              final reread = await _ensureNotes(png, hash, readAgain: true);
+              if (!mounted) return;
+              if (reread != null) notes = reread;
+            }
+            // Only remake when the user agreed; otherwise study the old cards.
+            outdated = confirmed;
+          }
+
+          final make = pageCards.isEmpty || outdated;
+          var cards = pageCards;
+          if (make) {
+            final client = await AiClient.fromSettings();
+            try {
+              cards = await FlashcardsStore.make(
+                client: client,
+                markdown: notes.markdown,
+                pageIndex: widget.pageIndex,
+                imageHash: notes.imageHash,
+              );
+            } on AiException catch (e) {
+              error = e.message;
+              cards = pageCards;
+            } catch (e, st) {
+              log.severe('Failed to make flashcards', e, st);
+              error =
+                  'Something went wrong. The logs in Settings have the details.';
+              cards = pageCards;
+            } finally {
+              client.close();
+            }
+
+            if (!mounted) {
+              // The panel closed mid-reply; still keep the cards that were made.
+              await FlashcardsStore.save(widget.getNotePath(), cards);
+              return;
+            }
+            try {
+              await FlashcardsStore.save(widget.getNotePath(), cards);
+            } catch (e, st) {
+              log.severe('Failed to save flashcards', e, st);
+              error =
+                  'Something went wrong saving the cards. The logs have details.';
+              cards = pageCards;
+            }
+          }
+
+          if (mounted && cards.isNotEmpty) _openCards(cards);
+        }
+      }
+    } on AiException catch (e) {
+      error = e.message;
+    } catch (e, st) {
+      log.severe('Failed to make flashcards', e, st);
+      error = 'Something went wrong. The logs in Settings have the details.';
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _cardsBusy = false;
+      _cardsError = error;
+    });
+  }
+
+  /// Returns the typed notes for this page, reading the page first if it hasn't
+  /// been read yet (or if [readAgain] is true). Returns null if the panel was
+  /// closed during the read, after still saving the notes.
+  Future<PageNotes?> _ensureNotes(
+    Uint8List png,
+    String hash, {
+    bool readAgain = false,
+  }) async {
+    final existing = _notes;
+    if (existing != null && !readAgain) return existing;
+
+    final reply = await widget.readPage(png);
+    final notes = PageNotes(
+      pageIndex: widget.pageIndex,
+      imageHash: hash,
+      markdown: reply.text,
+      model: reply.model,
+    );
+    if (!mounted) {
+      await PageNotesStore.save(widget.getNotePath(), notes);
+      return null;
+    }
+    setState(() {
+      _notes = notes;
+      _outdated = false;
+    });
+    return notes;
+  }
+
+  Future<bool> _confirmRemake() async {
+    return await showDialog<bool>(
+          context: context,
+          builder: (context) => AdaptiveAlertDialog(
+            title: const Text('Remake these flashcards?'),
+            content: const Text(
+              'You changed this page since these cards were made. '
+              'Remake them from the new notes?',
+            ),
+            actions: [
+              CupertinoDialogAction(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Study these'),
+              ),
+              CupertinoDialogAction(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Remake'),
+              ),
+            ],
+          ),
+        ) ??
+        false;
+  }
+
+  void _openCards(List<Flashcard> cards) {
+    final path = widget.getNotePath();
+    final title =
+        path.substring(path.lastIndexOf('/') + 1).replaceAll(
+              RegExp(r'\.sbn2?$'),
+              '',
+            );
+    unawaited(
+      FlashcardsScreen.show(
+        context,
+        title: title,
+        cards: cards,
+        getNotePath: widget.getNotePath,
+        pageIndex: widget.pageIndex,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -156,6 +330,11 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
                         ),
                 ),
                 IconButton(
+                  icon: const Icon(Icons.school),
+                  tooltip: 'Make flashcards',
+                  onPressed: _cardsBusy || _busy ? null : _flashcards,
+                ),
+                IconButton(
                   icon: const Icon(Icons.settings),
                   tooltip: 'AI settings',
                   onPressed: _openSettings,
@@ -168,8 +347,13 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
               ],
             ),
           ),
-          if (_busy) const LinearProgressIndicator(),
+          if (_busy || _cardsBusy) const LinearProgressIndicator(),
           if (_error case final error?)
+            Padding(
+              padding: const .all(16),
+              child: Text(error, style: TextStyle(color: colorScheme.error)),
+            ),
+          if (_cardsError case final error?)
             Padding(
               padding: const .all(16),
               child: Text(error, style: TextStyle(color: colorScheme.error)),
