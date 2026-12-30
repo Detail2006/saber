@@ -5,10 +5,12 @@ import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/ai/ai_settings_dialog.dart';
+import 'package:saber/components/ai/explanation_screen.dart';
 import 'package:saber/components/ai/flashcards_screen.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/flashcards.dart';
+import 'package:saber/data/ai/page_explainer.dart';
 import 'package:saber/data/ai/page_notes.dart';
 
 /// Shows typed-up notes for one page, reading the page first if needed.
@@ -60,6 +62,9 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
 
   var _cardsBusy = false;
   String? _cardsError;
+
+  /// Stops a double tap from opening the explanation twice.
+  var _explaining = false;
 
   @override
   void initState() {
@@ -294,6 +299,24 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
     );
   }
 
+  Future<void> _explain(PageNotes notes) async {
+    if (_explaining) return;
+    _explaining = true;
+    try {
+      await ExplanationScreen.show(
+        context,
+        explainer: PageExplainer.open(
+          notes: notes,
+          pageIndex: widget.pageIndex,
+          getNotePath: widget.getNotePath,
+          getPageImage: widget.getPageImage,
+        ),
+      );
+    } finally {
+      _explaining = false;
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -374,6 +397,17 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
                 child: ListView(
                   padding: const .fromLTRB(16, 8, 16, 32),
                   children: [
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        FilledButton.tonalIcon(
+                          icon: const Icon(Icons.lightbulb_outline),
+                          label: const Text('Explain this properly'),
+                          onPressed: _busy ? null : () => _explain(notes),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
                     GptMarkdown(
                       notes.markdown,
                       style: textTheme.bodyLarge,
