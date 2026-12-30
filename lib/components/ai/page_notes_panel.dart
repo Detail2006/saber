@@ -7,11 +7,13 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/ai/ai_settings_dialog.dart';
 import 'package:saber/components/ai/explanation_screen.dart';
 import 'package:saber/components/ai/flashcards_screen.dart';
+import 'package:saber/components/ai/practice_screen.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/flashcards.dart';
 import 'package:saber/data/ai/page_explainer.dart';
 import 'package:saber/data/ai/page_notes.dart';
+import 'package:saber/data/ai/practice_problems.dart';
 
 /// Shows typed-up notes for one page, reading the page first if needed.
 class PageNotesPanel extends StatefulWidget {
@@ -93,6 +95,9 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
 
   /// Stops a double tap from opening the explanation twice.
   var _explaining = false;
+
+  var _practiceBusy = false;
+  String? _practiceError;
 
   @override
   void initState() {
@@ -348,6 +353,46 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
     }
   }
 
+  /// Opens the practice problems, which are made there if there are none yet.
+  Future<void> _practice() async {
+    final notes = _notes;
+    if (notes == null || _busy || _practiceBusy) return;
+    setState(() {
+      _practiceBusy = true;
+      _practiceError = null;
+    });
+
+    String? error;
+    try {
+      final png = await widget.getPageImage();
+      final saved = PracticeStore.find(
+        await PracticeStore.load(widget.getNotePath()),
+        pageIndex: widget.pageIndex,
+        imageHash: notes.imageHash,
+      );
+      if (!mounted) return;
+      unawaited(
+        PracticeScreen.show(
+          context,
+          notes: notes,
+          pageIndex: widget.pageIndex,
+          pageHash: png == null ? null : PageNotesStore.hashImage(png),
+          saved: saved,
+          getNotePath: widget.getNotePath,
+        ),
+      );
+    } catch (e) {
+      log.severe('Failed to open practice problems: ${e.runtimeType}');
+      error = 'Something went wrong. Try again.';
+    }
+
+    if (!mounted) return;
+    setState(() {
+      _practiceBusy = false;
+      _practiceError = error;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
@@ -443,6 +488,11 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
               padding: const .all(16),
               child: Text(error, style: TextStyle(color: colorScheme.error)),
             ),
+          if (_practiceError case final error?)
+            Padding(
+              padding: const .all(16),
+              child: Text(error, style: TextStyle(color: colorScheme.error)),
+            ),
           if (_outdated && !_busy)
             const Padding(
               padding: .symmetric(horizontal: 16, vertical: 8),
@@ -461,15 +511,21 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
                   children: [
                     Wrap(
                       spacing: 8,
+                      runSpacing: 8,
                       children: [
                         FilledButton.tonalIcon(
                           icon: const Icon(Icons.lightbulb_outline),
                           label: const Text('Explain this properly'),
                           onPressed: _busy ? null : () => _explain(notes),
                         ),
+                        OutlinedButton.icon(
+                          onPressed: _busy || _practiceBusy ? null : _practice,
+                          icon: const Icon(Icons.edit_note),
+                          label: const Text('Practice problems'),
+                        ),
                       ],
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 16),
                     GptMarkdown(
                       notes.markdown,
                       style: textTheme.bodyLarge,

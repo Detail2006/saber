@@ -149,6 +149,13 @@ CLASSES:
   Future<AiReply> flashcards(String markdown) =>
       _complete([_text('$_flashcardsPrompt$markdown')]);
 
+  /// Sends a text-only [prompt].
+  Future<AiReply> ask(
+    String prompt, {
+    int maxTokens = 8192,
+    Duration timeout = const Duration(seconds: 60),
+  }) => _complete([_text(prompt)], maxTokens: maxTokens, timeout: timeout);
+
   /// Summarizes the last part of a lecture. [page] is a PNG.
   Future<AiReply> catchUp({required String transcript, Uint8List? page}) =>
       _complete([
