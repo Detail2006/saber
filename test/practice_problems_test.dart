@@ -434,7 +434,7 @@ void main() {
         notePath,
         _set([_problem(2, '2', hint: null)], pageIndex: 1, hash: 'b'),
       );
-      // Replaces the first one
+      // The first one is kept, since it could be from a page that moved
       await PracticeStore.save(
         notePath,
         _set([
@@ -443,7 +443,7 @@ void main() {
       );
 
       final all = await PracticeStore.load(notePath);
-      expect(all, hasLength(2));
+      expect(all, hasLength(3));
       PracticeSet? find(int page, String hash) =>
           PracticeStore.find(all, pageIndex: page, imageHash: hash);
       final first = find(0, 'c')!.problems.single;
@@ -453,6 +453,8 @@ void main() {
       // An exact match wins over the same place
       expect(find(0, 'b')!.problems.single.hint, isNull);
       expect(find(1, 'changed')!.imageHash, 'b');
+      // The newest wins if there's no exact match
+      expect(find(0, 'changed')!.imageHash, 'c');
       expect(find(5, 'new'), isNull);
     });
 
