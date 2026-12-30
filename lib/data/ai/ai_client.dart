@@ -56,6 +56,9 @@ class AiClient {
 
   final http.Client _http;
 
+  /// Added to the end of a reply that stopped at the length limit.
+  static const cutOffNote = '> The rest was cut off.';
+
   static const _pagePrompt = r'''
 Transcribe this page of handwritten university lecture notes into Markdown.
 
@@ -335,7 +338,7 @@ CLASSES:
       throw const AiException("The server's answer couldn't be read.");
     }
     if (text.isEmpty) throw const AiException('The model returned no text.');
-    return cutOff ? '$text\n\n> The rest was cut off.' : text;
+    return cutOff ? '$text\n\n$cutOffNote' : text;
   }
 
   static String _shorten(String s) =>

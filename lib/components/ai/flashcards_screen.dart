@@ -6,42 +6,36 @@ import 'package:saber/data/ai/flashcards.dart';
 ///
 /// Tap a card to show its answer. "Got it" removes it; "Again" sends it to the
 /// back of the queue to review later. When every card is learned, a restart is
-/// offered. Opens for one page, and can switch to the whole note.
+/// offered. Switches between one page and the whole note.
 class FlashcardsScreen extends StatefulWidget {
   const new({
     super.key,
     required this.title,
-    required this.cards,
-    required this.getNotePath,
-    required this.pageIndex,
+    required this.pageCards,
+    required this.noteCards,
   });
 
   final String title;
 
-  /// The cards to start with, usually just one page's.
-  final List<Flashcard> cards;
+  /// The cards to start with. If this is empty, the whole note is studied.
+  final List<Flashcard> pageCards;
 
-  /// The note's path, so the whole note's cards can be loaded.
-  final String Function() getNotePath;
-
-  final int pageIndex;
+  final List<Flashcard> noteCards;
 
   /// Shows the screen as a full-screen dialog.
   static Future<void> show(
     BuildContext context, {
     required String title,
-    required List<Flashcard> cards,
-    required String Function() getNotePath,
-    required int pageIndex,
+    required List<Flashcard> pageCards,
+    required List<Flashcard> noteCards,
   }) async {
     await showDialog(
       context: context,
       barrierColor: Colors.black,
       builder: (context) => FlashcardsScreen(
         title: title,
-        cards: cards,
-        getNotePath: getNotePath,
-        pageIndex: pageIndex,
+        pageCards: pageCards,
+        noteCards: noteCards,
       ),
     );
   }
@@ -62,45 +56,44 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
   var _scope = _Scope.page;
   var _showingAnswer = false;
 
+  /// Changes with each card shown, so that every card starts at the top.
+  var _turn = 0;
+
   @override
   void initState() {
     super.initState();
-    _begin(widget.cards, _Scope.page);
+    _begin(widget.pageCards.isEmpty ? _Scope.note : _Scope.page);
   }
 
-  void _begin(List<Flashcard> cards, _Scope scope) {
+  void _begin(_Scope scope) {
+    final cards = scope == _Scope.page ? widget.pageCards : widget.noteCards;
     setState(() {
       _set = List.of(cards);
       _queue = List.of(cards);
       _scope = scope;
       _showingAnswer = false;
+      ++_turn;
     });
   }
 
-  Future<void> _changeScope() async {
-    final all = await FlashcardsStore.load(widget.getNotePath());
-    if (!mounted) return;
-    _begin(
-      _scope == _Scope.page
-          ? all
-          : FlashcardsStore.forPage(all, widget.pageIndex),
-      _scope == _Scope.page ? _Scope.note : _Scope.page,
-    );
-  }
+  void _changeScope() =>
+      _begin(_scope == _Scope.page ? _Scope.note : _Scope.page);
 
   void _reveal() => setState(() => _showingAnswer = true);
 
   void _gotIt() => setState(() {
         _queue.removeAt(0);
         _showingAnswer = false;
+        ++_turn;
       });
 
   void _again() => setState(() {
         _queue.add(_queue.removeAt(0));
         _showingAnswer = false;
+        ++_turn;
       });
 
-  void _restart() => _begin(_set, _scope);
+  void _restart() => _begin(_scope);
 
   @override
   Widget build(BuildContext context) {
@@ -114,13 +107,16 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
             padding: const .only(right: 12),
             child: Center(child: Text('$learned/${_set.length} learned')),
           ),
-          IconButton(
-            icon: Icon(
-              _scope == _Scope.page ? Icons.library_books : Icons.looks_one,
+          if (widget.pageCards.isNotEmpty)
+            IconButton(
+              icon: Icon(
+                _scope == _Scope.page ? Icons.library_books : Icons.looks_one,
+              ),
+              tooltip: _scope == _Scope.page
+                  ? 'Study the whole note'
+                  : 'Study this page',
+              onPressed: _changeScope,
             ),
-            tooltip: _scope == _Scope.page ? 'Study the whole note' : 'Study this page',
-            onPressed: _changeScope,
-          ),
         ],
       ),
       body: Column(
@@ -137,42 +133,37 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
     final textTheme = TextTheme.of(context);
     final card = _queue.first;
 
-    return Stack(
-      children: [
-        SelectionArea(
-          child: ListView(
-            padding: const .fromLTRB(20, 16, 20, 24),
-            children: [
-              _label(context, 'Question'),
+    return SelectionArea(
+      key: ValueKey(_turn),
+      // This is inside the SelectionArea so that it gets taps first. It has to
+      // be around the list, not on top of it, or the list couldn't scroll.
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: _showingAnswer ? null : _reveal,
+        child: ListView(
+          padding: const .fromLTRB(20, 16, 20, 24),
+          children: [
+            _label(context, 'Question'),
+            const SizedBox(height: 8),
+            _markdown(card.question, textTheme.titleMedium),
+            if (_showingAnswer) ...[
+              const Divider(height: 48),
+              _label(context, 'Answer'),
               const SizedBox(height: 8),
-              _markdown(card.question, textTheme.titleMedium),
-              if (_showingAnswer) ...[
-                const Divider(height: 48),
-                _label(context, 'Answer'),
-                const SizedBox(height: 8),
-                _markdown(card.answer, textTheme.bodyLarge),
-              ],
-            ],
-          ),
-        ),
-        // Before the answer shows, a transparent layer on top lets the whole
-        // card reveal on tap, without fighting SelectionArea's own gestures.
-        if (!_showingAnswer)
-          Positioned.fill(
-            child: GestureDetector(
-              behavior: HitTestBehavior.opaque,
-              onTap: _reveal,
-              child: Center(
-                child: Text(
-                  'Tap to reveal the answer',
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
+              _markdown(card.answer, textTheme.bodyLarge),
+            ] else ...[
+              const SizedBox(height: 48),
+              Text(
+                'Tap to reveal the answer',
+                textAlign: .center,
+                style: textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
                 ),
               ),
-            ),
-          ),
-      ],
+            ],
+          ],
+        ),
+      ),
     );
   }
 

@@ -1580,6 +1580,7 @@ class EditorState extends State<Editor> {
                   pageIndex: notesPageIndex,
                   getNotePath: () => coreInfo.filePath + Editor.extension,
                   getPageImage: () => _getPageImageForNotes(notesPageIndex),
+                  getOtherPageImage: _getPageImageForNotes,
                   onClose: _setPanel,
                 ),
               )

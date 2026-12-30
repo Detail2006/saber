@@ -18,8 +18,10 @@ class PageNotesPanel extends StatefulWidget {
     required this.pageIndex,
     required this.getNotePath,
     required this.getPageImage,
+    this.getOtherPageImage,
     required this.onClose,
     this.readPage = _readPageWithSettings,
+    this.makeCards = _makeCardsWithSettings,
   });
 
   final int pageIndex;
@@ -31,9 +33,16 @@ class PageNotesPanel extends StatefulWidget {
   /// Returns a PNG of the page, or null if the page is empty.
   final Future<Uint8List?> Function() getPageImage;
 
+  /// Like [getPageImage] for any page of the note, or null if there's no such
+  /// page. Used to tell an edited page from one that was inserted.
+  final Future<Uint8List?> Function(int pageIndex)? getOtherPageImage;
+
   final VoidCallback onClose;
 
   final Future<AiReply> Function(Uint8List png) readPage;
+
+  final Future<List<Flashcard>> Function(PageNotes notes, int pageIndex)
+  makeCards;
 
   static Future<AiReply> _readPageWithSettings(Uint8List png) async {
     final client = await AiClient.fromSettings();
@@ -44,9 +53,28 @@ class PageNotesPanel extends StatefulWidget {
     }
   }
 
+  static Future<List<Flashcard>> _makeCardsWithSettings(
+    PageNotes notes,
+    int pageIndex,
+  ) async {
+    final client = await AiClient.fromSettings();
+    try {
+      return await FlashcardsStore.make(
+        client: client,
+        markdown: notes.markdown,
+        pageIndex: pageIndex,
+        imageHash: notes.imageHash,
+      );
+    } finally {
+      client.close();
+    }
+  }
+
   @override
   State<PageNotesPanel> createState() => _PageNotesPanelState();
 }
+
+enum _CardsAction { studyPage, studyNote, remake }
 
 class _PageNotesPanelState extends State<PageNotesPanel> {
   static final log = Logger('PageNotesPanel');
@@ -125,12 +153,13 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
 
   Future<void> _openSettings() async {
     final saved = await AiSettingsDialog.show(context);
-    if (saved && mounted && _notes == null && !_busy) await _load();
+    if (saved && mounted && _notes == null && !_busy && !_cardsBusy)
+      await _load();
   }
 
-  /// Makes this page's flashcards (or remakes them if the page changed), then
-  /// opens the study screen. Keeps any old cards if making new ones fails.
-  Future<void> _flashcards() async {
+  /// Opens this page's flashcards. Makes them first if there are none, or if
+  /// [remake] is true. Any old cards are kept if making new ones fails.
+  Future<void> _studyPage({bool remake = false}) async {
     if (_cardsBusy || _busy) return;
     setState(() {
       _cardsBusy = true;
@@ -143,96 +172,98 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
       if (!mounted) return;
       if (png == null) {
         error = 'This page is empty, so there are no notes to make cards from.';
-      } else {
-        final hash = PageNotesStore.hashImage(png);
-        var notes = await _ensureNotes(png, hash);
-        if (!mounted) return;
-        if (notes == null) {
-          error = 'This page has no typed notes to make cards from.';
-        } else {
-          final allCards = await FlashcardsStore.load(widget.getNotePath());
-          if (!mounted) return;
-          final pageCards = FlashcardsStore.forPage(allCards, widget.pageIndex);
-          var outdated =
-              pageCards.isNotEmpty && pageCards.first.imageHash != notes.imageHash;
-
-          if (outdated) {
-            final confirmed = await _confirmRemake();
-            if (!mounted) return;
-            if (confirmed) {
-              final reread = await _ensureNotes(png, hash, readAgain: true);
-              if (!mounted) return;
-              if (reread != null) notes = reread;
-            }
-            // Only remake when the user agreed; otherwise study the old cards.
-            outdated = confirmed;
-          }
-
-          final make = pageCards.isEmpty || outdated;
-          var cards = pageCards;
-          if (make) {
-            final client = await AiClient.fromSettings();
-            try {
-              cards = await FlashcardsStore.make(
-                client: client,
-                markdown: notes.markdown,
-                pageIndex: widget.pageIndex,
-                imageHash: notes.imageHash,
-              );
-            } on AiException catch (e) {
-              error = e.message;
-              cards = pageCards;
-            } catch (e, st) {
-              log.severe('Failed to make flashcards', e, st);
-              error =
-                  'Something went wrong. The logs in Settings have the details.';
-              cards = pageCards;
-            } finally {
-              client.close();
-            }
-
-            if (!mounted) {
-              // The panel closed mid-reply; still keep the cards that were made.
-              await FlashcardsStore.save(widget.getNotePath(), cards);
-              return;
-            }
-            try {
-              await FlashcardsStore.save(widget.getNotePath(), cards);
-            } catch (e, st) {
-              log.severe('Failed to save flashcards', e, st);
-              error =
-                  'Something went wrong saving the cards. The logs have details.';
-              cards = pageCards;
-            }
-          }
-
-          if (mounted && cards.isNotEmpty) _openCards(cards);
-        }
+        return;
       }
+
+      final hash = PageNotesStore.hashImage(png);
+      var all = await FlashcardsStore.load(widget.getNotePath());
+      var elsewhere = const <String>{};
+      List<Flashcard> find() => FlashcardsStore.find(
+        all,
+        pageIndex: widget.pageIndex,
+        imageHash: hash,
+        elsewhere: elsewhere,
+      );
+      var cards = find();
+      if (cards.isNotEmpty && cards.first.imageHash != hash) {
+        // Either this page was edited, or the cards' page has moved
+        elsewhere = await _hashNearbyPages();
+        cards = find();
+      }
+      if (!mounted) return;
+
+      if (!remake &&
+          FlashcardsStore.areOutdated(cards, imageHash: hash, notes: _notes)) {
+        final confirmed = await _confirmRemake();
+        if (confirmed == null || !mounted) return;
+        remake = confirmed;
+      }
+
+      if (cards.isEmpty || remake) {
+        final notes = await _getCurrentNotes(png, hash);
+        if (!mounted) return;
+        cards = await widget.makeCards(notes, widget.pageIndex);
+        // Save even if the panel was closed, since the cards are paid for.
+        try {
+          await FlashcardsStore.save(
+            widget.getNotePath(),
+            cards,
+            elsewhere: elsewhere,
+          );
+        } catch (e, st) {
+          log.severe('Failed to save flashcards', e, st);
+          error = "These cards couldn't be saved. The logs have the details.";
+        }
+        all = await FlashcardsStore.load(widget.getNotePath());
+        if (!mounted) return;
+      }
+
+      _openCards(pageCards: cards, noteCards: all);
     } on AiException catch (e) {
       error = e.message;
     } catch (e, st) {
       log.severe('Failed to make flashcards', e, st);
       error = 'Something went wrong. The logs in Settings have the details.';
+    } finally {
+      if (mounted) {
+        setState(() {
+          _cardsBusy = false;
+          _cardsError = error;
+        });
+      }
     }
-
-    if (!mounted) return;
-    setState(() {
-      _cardsBusy = false;
-      _cardsError = error;
-    });
   }
 
-  /// Returns the typed notes for this page, reading the page first if it hasn't
-  /// been read yet (or if [readAgain] is true). Returns null if the panel was
-  /// closed during the read, after still saving the notes.
-  Future<PageNotes?> _ensureNotes(
-    Uint8List png,
-    String hash, {
-    bool readAgain = false,
-  }) async {
+  /// Opens every card made for this note, without making any.
+  Future<void> _studyNote() async {
+    final all = await FlashcardsStore.load(widget.getNotePath());
+    if (!mounted) return;
+    setState(() {
+      _cardsError = all.isEmpty ? 'This note has no flashcards yet.' : null;
+    });
+    if (all.isNotEmpty) _openCards(pageCards: const [], noteCards: all);
+  }
+
+  /// The image hashes of the pages around this one. Inserting or deleting a
+  /// page moves the others by one, so there's no need to draw the whole note.
+  Future<Set<String>> _hashNearbyPages() async {
+    final getImage = widget.getOtherPageImage;
+    final hashes = <String>{};
+    if (getImage == null) return hashes;
+    for (var i = widget.pageIndex - 3; i <= widget.pageIndex + 3; ++i) {
+      if (i < 0 || i == widget.pageIndex) continue;
+      if (!mounted) break;
+      final png = await getImage(i);
+      if (png != null) hashes.add(PageNotesStore.hashImage(png));
+    }
+    return hashes;
+  }
+
+  /// Returns typed notes for the page as it looks now, reading it if it's new
+  /// or was edited since it was last read.
+  Future<PageNotes> _getCurrentNotes(Uint8List png, String hash) async {
     final existing = _notes;
-    if (existing != null && !readAgain) return existing;
+    if (existing != null && existing.imageHash == hash) return existing;
 
     final reply = await widget.readPage(png);
     final notes = PageNotes(
@@ -241,42 +272,43 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
       markdown: reply.text,
       model: reply.model,
     );
-    if (!mounted) {
-      await PageNotesStore.save(widget.getNotePath(), notes);
-      return null;
+    if (mounted) {
+      setState(() {
+        _notes = notes;
+        _outdated = false;
+        _error = null;
+      });
     }
-    setState(() {
-      _notes = notes;
-      _outdated = false;
-    });
+    // Save even if the panel was closed, since the reading is paid for.
+    await PageNotesStore.save(widget.getNotePath(), notes);
     return notes;
   }
 
-  Future<bool> _confirmRemake() async {
-    return await showDialog<bool>(
-          context: context,
-          builder: (context) => AdaptiveAlertDialog(
-            title: const Text('Remake these flashcards?'),
-            content: const Text(
-              'You changed this page since these cards were made. '
-              'Remake them from the new notes?',
-            ),
-            actions: [
-              CupertinoDialogAction(
-                onPressed: () => Navigator.of(context).pop(false),
-                child: const Text('Study these'),
-              ),
-              CupertinoDialogAction(
-                onPressed: () => Navigator.of(context).pop(true),
-                child: const Text('Remake'),
-              ),
-            ],
-          ),
-        ) ??
-        false;
-  }
+  /// Returns null if the dialog was dismissed.
+  Future<bool?> _confirmRemake() => showDialog<bool>(
+    context: context,
+    builder: (context) => AdaptiveAlertDialog(
+      title: const Text('Remake these flashcards?'),
+      content: const Text(
+        'This page or its typed notes changed after these cards were made.',
+      ),
+      actions: [
+        CupertinoDialogAction(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: const Text('Study these'),
+        ),
+        CupertinoDialogAction(
+          onPressed: () => Navigator.of(context).pop(true),
+          child: const Text('Remake'),
+        ),
+      ],
+    ),
+  );
 
-  void _openCards(List<Flashcard> cards) {
+  void _openCards({
+    required List<Flashcard> pageCards,
+    required List<Flashcard> noteCards,
+  }) {
     final path = widget.getNotePath();
     final title =
         path.substring(path.lastIndexOf('/') + 1).replaceAll(
@@ -287,9 +319,8 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
       FlashcardsScreen.show(
         context,
         title: title,
-        cards: cards,
-        getNotePath: widget.getNotePath,
-        pageIndex: widget.pageIndex,
+        pageCards: pageCards,
+        noteCards: noteCards,
       ),
     );
   }
@@ -309,40 +340,71 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
             padding: const .only(left: 16, right: 4),
             child: Row(
               children: [
+                Text(
+                  'Page ${widget.pageIndex + 1}',
+                  style: textTheme.titleMedium,
+                ),
+                // Moves buttons to a second line if the panel is too narrow
                 Expanded(
-                  child: Text(
-                    'Page ${widget.pageIndex + 1}',
-                    style: textTheme.titleMedium,
+                  child: Wrap(
+                    alignment: .end,
+                    children: [
+                      IconButton(
+                        icon: const Icon(Icons.refresh),
+                        tooltip: 'Read this page again',
+                        onPressed: _busy || _cardsBusy
+                            ? null
+                            : () => _load(readAgain: true),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.copy),
+                        tooltip: 'Copy notes',
+                        onPressed: notes == null
+                            ? null
+                            : () => Clipboard.setData(
+                                ClipboardData(text: notes.markdown),
+                              ),
+                      ),
+                      PopupMenuButton<_CardsAction>(
+                        icon: const Icon(Icons.school),
+                        tooltip: 'Flashcards',
+                        enabled: !_cardsBusy,
+                        onSelected: (action) => switch (action) {
+                          .studyPage => _studyPage(),
+                          .studyNote => _studyNote(),
+                          .remake => _studyPage(remake: true),
+                        },
+                        itemBuilder: (context) => [
+                          PopupMenuItem(
+                            value: _CardsAction.studyPage,
+                            enabled: !_busy,
+                            child: const Text('Study this page'),
+                          ),
+                          const PopupMenuItem(
+                            value: _CardsAction.studyNote,
+                            child: Text('Study the whole note'),
+                          ),
+                          PopupMenuItem(
+                            value: _CardsAction.remake,
+                            enabled: !_busy,
+                            child: const Text('Make new cards for this page'),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.settings),
+                        tooltip: 'AI settings',
+                        onPressed: _openSettings,
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.close),
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).closeButtonTooltip,
+                        onPressed: widget.onClose,
+                      ),
+                    ],
                   ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.refresh),
-                  tooltip: 'Read this page again',
-                  onPressed: _busy ? null : () => _load(readAgain: true),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.copy),
-                  tooltip: 'Copy notes',
-                  onPressed: notes == null
-                      ? null
-                      : () => Clipboard.setData(
-                          ClipboardData(text: notes.markdown),
-                        ),
-                ),
-                IconButton(
-                  icon: const Icon(Icons.school),
-                  tooltip: 'Make flashcards',
-                  onPressed: _cardsBusy || _busy ? null : _flashcards,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.settings),
-                  tooltip: 'AI settings',
-                  onPressed: _openSettings,
-                ),
-                IconButton(
-                  icon: const Icon(Icons.close),
-                  tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                  onPressed: widget.onClose,
                 ),
               ],
             ),
