@@ -35,5 +35,9 @@ void main() {
       expect(FileManager.assetFileRegex.hasMatch('name.sbn2.ai'), true);
       expect(FileManager.assetFileRegex.hasMatch('name.ai'), false);
     });
+    test('matches practice problems', () {
+      expect(FileManager.assetFileRegex.hasMatch('name.sbn2.practice'), true);
+      expect(FileManager.assetFileRegex.hasMatch('name.practice'), false);
+    });
   });
 }

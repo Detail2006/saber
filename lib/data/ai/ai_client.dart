@@ -48,6 +48,9 @@ class AiClient {
 
   static final log = Logger('AiClient');
 
+  /// Ends a reply that hit the length limit.
+  static const cutOffNote = '> The rest was cut off.';
+
   final String apiKey;
   final String baseUrl;
 
@@ -145,6 +148,13 @@ CLASSES:
   /// Turns a page's typed notes into question and answer flashcards.
   Future<AiReply> flashcards(String markdown) =>
       _complete([_text('$_flashcardsPrompt$markdown')]);
+
+  /// Sends a text-only [prompt].
+  Future<AiReply> ask(
+    String prompt, {
+    int maxTokens = 8192,
+    Duration timeout = const Duration(seconds: 60),
+  }) => _complete([_text(prompt)], maxTokens: maxTokens, timeout: timeout);
 
   /// Summarizes the last part of a lecture. [page] is a PNG.
   Future<AiReply> catchUp({required String transcript, Uint8List? page}) =>
@@ -335,7 +345,7 @@ CLASSES:
       throw const AiException("The server's answer couldn't be read.");
     }
     if (text.isEmpty) throw const AiException('The model returned no text.');
-    return cutOff ? '$text\n\n> The rest was cut off.' : text;
+    return cutOff ? '$text\n\n$cutOffNote' : text;
   }
 
   static String _shorten(String s) =>
