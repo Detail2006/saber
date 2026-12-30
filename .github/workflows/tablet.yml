@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - lecture-notes
+      - night-1
     paths:
       - .github/workflows/tablet.yml
       - android/**
