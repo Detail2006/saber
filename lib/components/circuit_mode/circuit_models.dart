@@ -1450,8 +1450,9 @@ class CircuitDocument({
         spiceNames[node.name] = '0';
         continue;
       }
-      var name = _spiceName(node.name);
-      while (!taken.add(name.toLowerCase())) name = '${name}_';
+      final base = _spiceName(node.name);
+      var name = base;
+      for (var i = 2; !taken.add(name.toLowerCase()); ++i) name = '${base}_$i';
       spiceNames[node.name] = name;
     }
     String nodeOf(CircuitComponent component, int index) =>
