@@ -10,6 +10,9 @@ abstract class SaberTheme {
   /// The accent color that's used if the user hasn't chosen one.
   static const defaultAccent = Color(0xFFC0322F);
 
+  /// The same in dark mode, where the usual one would be hard to read.
+  static const defaultDarkAccent = Color(0xFFEC6A62);
+
   /// The background of the app and the workspace around the pages.
   static const darkCanvas = Color(0xFF151213);
   static const lightCanvas = Color(0xFFF8F6F5);

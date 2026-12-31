@@ -121,7 +121,11 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
       router: widget.router,
       themeMode: themeMode,
       theme: SaberTheme.createThemeFromSeed(accentColor, .light, platform),
-      darkTheme: SaberTheme.createThemeFromSeed(accentColor, .dark, platform),
+      darkTheme: SaberTheme.createThemeFromSeed(
+        chosenAccentColor ?? SaberTheme.defaultDarkAccent,
+        .dark,
+        platform,
+      ),
     );
   }
 

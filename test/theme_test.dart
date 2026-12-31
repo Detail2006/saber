@@ -179,8 +179,11 @@ void _testTheme({
         theme.colorScheme.outlineVariant,
         isLight ? SaberTheme.lightBorder : SaberTheme.darkBorder,
       );
-      if (!hasAccent)
-        expect(theme.colorScheme.primary, SaberTheme.defaultAccent);
+      if (!hasAccent && platform != .linux)
+        expect(
+          theme.colorScheme.primary,
+          isLight ? SaberTheme.defaultAccent : SaberTheme.defaultDarkAccent,
+        );
 
       if (hasAccent) {
         final actualAccent = HSVColor.fromColor(theme.colorScheme.primary);

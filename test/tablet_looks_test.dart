@@ -119,7 +119,7 @@ void main() {
       );
       await _show(
         tester,
-        Editor(path: '$_binder/MATH 311/Metric spaces'),
+        Editor(path: '$_binder/ECEN 314/Lecture 5'),
         const Size(1280, 800),
         .light,
       );
@@ -133,10 +133,10 @@ void main() {
       }
 
       state.coreInfo.pages.first.circuit = CircuitDocument()
-          .add(.dcSource, (x: 32, y: 34))
-          .add(.resistor, (x: 37, y: 31))
-          .add(.capacitor, (x: 44, y: 34))
-          .add(.ground, (x: 38, y: 38))
+          .add(.dcSource, (x: 26, y: 14))
+          .add(.resistor, (x: 32, y: 9))
+          .add(.capacitor, (x: 40, y: 14))
+          .add(.ground, (x: 33, y: 20))
           .connect(_terminal('V1', 0), _terminal('R1', 0))
           .connect(_terminal('R1', 1), _terminal('C1', 0))
           .connect(_terminal('C1', 1), _terminal('GND1', 0))
@@ -145,7 +145,7 @@ void main() {
       await tester.pump();
       await tester.tapAt(
         state.coreInfo.pages.first.renderBox!.localToGlobal(
-          const Offset(740, 620),
+          const Offset(640, 180),
         ),
       );
       await _expectLooks(tester, name);
@@ -166,7 +166,9 @@ Future<void> _show(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: SaberTheme.createThemeFromSeed(
-          SaberTheme.defaultAccent,
+          brightness == .light
+              ? SaberTheme.defaultAccent
+              : SaberTheme.defaultDarkAccent,
           brightness,
           .android,
         ),
