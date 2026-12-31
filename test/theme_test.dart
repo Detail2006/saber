@@ -1,10 +1,18 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/theming/circuit_mode_placeholder.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
+import 'package:saber/components/theming/saber_theme.dart';
+import 'package:saber/components/toolbar/toolbar_dock.dart';
+import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
 import 'package:saber/data/prefs.dart';
+import 'package:saber/data/tools/pen.dart';
 import 'package:saber/i18n/strings.g.dart';
+import 'package:saber/pages/editor/editor.dart';
+
+import 'utils/test_mock_channel_handlers.dart';
 
 void main() {
   group('Theme', () {
@@ -20,6 +28,110 @@ void main() {
             hyperlegible: hyperlegible,
             hasAccent: hasAccent,
           );
+
+    for (final platform in TargetPlatform.values)
+      for (final brightness in Brightness.values)
+        test('${platform.name}_${brightness.name} high contrast', () {
+          final theme = SaberTheme.createThemeFromSeed(
+            SaberTheme.defaultAccent,
+            brightness,
+            platform,
+          );
+          final highContrast = SaberTheme.withHighContrast(theme);
+          final background = brightness == .light ? Colors.white : Colors.black;
+          expect(highContrast.scaffoldBackgroundColor, background);
+          expect(highContrast.colorScheme.surface, background);
+          expect(
+            highContrast.cardTheme.shape,
+            isNot(equals(theme.cardTheme.shape)),
+            reason: 'Borders should be stronger',
+          );
+        });
+  });
+
+  group('Editor docks', () {
+    setUpAll(() {
+      FlavorConfig.setup();
+      FileManager.documentsDirectory =
+          '$tmpDir/theme_test/${FileManager.appRootDirectoryPrefix}';
+    });
+
+    for (final alignment in AxisDirection.values)
+      for (final size in const [
+        Size(753, 1205), // tablet portrait
+        Size(1205, 753), // tablet landscape
+        Size(700, 360), // phone landscape
+        Size(400, 800), // phone portrait
+      ])
+        for (final platform in const [
+          TargetPlatform.android,
+          TargetPlatform.linux,
+        ])
+          testWidgets('${alignment.name} at $size on ${platform.name}', (
+            tester,
+          ) async {
+          tester.view.physicalSize = size;
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          stows.editorToolbarAlignment.value = alignment;
+          stows.lastTool.value = .fountainPen;
+          addTearDown(() {
+            stows.editorToolbarAlignment.value =
+                stows.editorToolbarAlignment.defaultValue;
+            stows.lastTool.value = stows.lastTool.defaultValue;
+          });
+
+          await tester.pumpWidget(
+            MaterialApp(
+              theme: SaberTheme.createThemeFromSeed(
+                SaberTheme.defaultAccent,
+                .dark,
+                platform,
+              ),
+              home: Editor(path: '/dock-test'),
+            ),
+          );
+          final state = tester.state<EditorState>(find.byType(Editor));
+          addTearDown(state.cancelAutosaveAndMarkSaved);
+          await tester.pump();
+
+          CircuitModeOverlay overlay() =>
+              tester.widget(find.byType(CircuitModeOverlay));
+          expect(overlay().isActive, isFalse);
+
+          // Any overflow in the docks fails the test
+          final penButton = find.byTooltip(Pen.currentPen.name);
+          expect(tester.getSize(penButton).shortestSide, 44);
+          await tester.tap(penButton);
+          await tester.tap(find.byTooltip(t.editor.toolbar.toggleColors));
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(find.byTooltip(t.editor.pens.ballpointPen), findsOneWidget);
+
+          final circuitButton = find.byTooltip('Circuit Mode');
+          await tester.ensureVisible(circuitButton);
+          await tester.pump();
+          await tester.tap(circuitButton);
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          expect(overlay().isActive, isTrue);
+          expect(find.byTooltip(t.editor.pens.ballpointPen), findsNothing);
+
+          // The overlay shouldn't be covered by the main dock
+          final overlayRect = tester.getRect(find.byType(CircuitModeOverlay));
+          final dockRect = tester.getRect(
+            find.ancestor(
+              of: circuitButton,
+              matching: find.byType(ToolbarDock),
+            ),
+          );
+          expect(overlayRect.overlaps(dockRect), isFalse);
+
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+          expect(overlay().isActive, isFalse);
+          expect(find.byType(Editor), findsOneWidget);
+        });
   });
 }
 
@@ -57,6 +169,18 @@ void _testTheme({
     );
     for (final theme in [app.theme, ?app.darkTheme]) {
       expect(theme.platform, platform);
+
+      final isLight = theme.colorScheme.brightness == .light;
+      expect(
+        theme.scaffoldBackgroundColor,
+        isLight ? const Color(0xFFFAF9F6) : const Color(0xFF121316),
+      );
+      expect(
+        theme.colorScheme.outlineVariant,
+        isLight ? const Color(0xFFE2E0D8) : const Color(0xFF2A2D34),
+      );
+      if (!hasAccent)
+        expect(theme.colorScheme.primary, const Color(0xFF3B82F6));
 
       if (hasAccent) {
         final actualAccent = HSVColor.fromColor(theme.colorScheme.primary);
