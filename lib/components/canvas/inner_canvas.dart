@@ -139,9 +139,7 @@ class _InnerCanvasState extends State<InnerCanvas> {
           }(),
           lineHeight: widget.coreInfo.lineHeight,
           lineThickness: widget.coreInfo.lineThickness,
-          primaryColor: InnerCanvas._ruleColor.withInversion(
-            invertColorScheme,
-          ),
+          primaryColor: InnerCanvas._ruleColor.withInversion(invertColorScheme),
           secondaryColor: InnerCanvas._marginColor.withInversion(
             invertColorScheme,
           ),

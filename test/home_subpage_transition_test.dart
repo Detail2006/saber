@@ -15,8 +15,8 @@ void main() {
     for (final brightness in Brightness.values)
       testWidgets(brightness.name, (tester) async {
         FlavorConfig.setup();
-          FileManager.documentsDirectory =
-              '$tmpDir/home_test/${FileManager.appRootDirectoryPrefix}';
+        FileManager.documentsDirectory =
+            '$tmpDir/home_test/${FileManager.appRootDirectoryPrefix}';
         stows.sentryConsent.value = .granted;
         stows.layoutSize.value = .phone;
 
