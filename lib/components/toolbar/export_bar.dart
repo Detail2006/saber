@@ -95,6 +95,7 @@ class _ExportBarState extends State<ExportBar> {
               minimumSize: const WidgetStatePropertyAll(
                 Size.square(ToolbarDock.touchTarget),
               ),
+              maximumSize: const WidgetStatePropertyAll(Size.infinite),
               visualDensity: VisualDensity.standard,
               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
             ),

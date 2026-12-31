@@ -98,6 +98,10 @@ class Toolbar extends StatefulWidget {
   /// The least space needed to show the Circuit Mode button's label
   /// without pushing other buttons off screen.
   static const _minExtentForLabels = 780.0;
+
+  /// The least space needed to keep the undo, redo and Circuit Mode buttons
+  /// in place while the other buttons scroll.
+  static const _minExtentForPinning = 280.0;
 }
 
 class _ToolbarState extends State<Toolbar> {
@@ -328,6 +332,7 @@ class _ToolbarState extends State<Toolbar> {
                     minimumSize: const WidgetStatePropertyAll(
                       Size.square(ToolbarDock.touchTarget),
                     ),
+                    maximumSize: const WidgetStatePropertyAll(Size.infinite),
                     visualDensity: VisualDensity.standard,
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   );
@@ -389,12 +394,7 @@ class _ToolbarState extends State<Toolbar> {
         final showLabels =
             !isToolbarVertical &&
             constraints.maxWidth >= Toolbar._minExtentForLabels;
-        return ToolbarDock(
-          axis: axis,
-          child: Flex(
-            direction: axis,
-            mainAxisSize: .min,
-            children: [
+        final tools = <Widget>[
             ToolbarIconButton(
               tooltip: Pen.currentPen.name,
               selected: !isCircuitMode && widget.currentTool == Pen.currentPen,
@@ -534,6 +534,25 @@ class _ToolbarState extends State<Toolbar> {
                     : CupertinoIcons.fullscreen,
               ),
             ),
+            ValueListenableBuilder(
+              valueListenable: showExportOptions,
+              builder: (context, showExportOptions, child) {
+                return ToolbarIconButton(
+                  tooltip: t.editor.toolbar.export,
+                  selected: showExportOptions,
+                  enabled: !widget.readOnly,
+                  onPressed: toggleExportBar,
+                      child: child!,
+                );
+              },
+              child: const AdaptiveIcon(
+                icon: Icons.share,
+                cupertinoIcon: CupertinoIcons.share,
+              ),
+            ),
+        ];
+        // These stay in place while the tools scroll
+        final pinned = <Widget>[
             ToolbarDockSeparator(axis: axis),
             ToolbarIconButton(
               tooltip: t.editor.toolbar.undo,
@@ -553,22 +572,6 @@ class _ToolbarState extends State<Toolbar> {
                 cupertinoIcon: CupertinoIcons.arrow_uturn_right,
               ),
             ),
-            ValueListenableBuilder(
-              valueListenable: showExportOptions,
-              builder: (context, showExportOptions, child) {
-                return ToolbarIconButton(
-                  tooltip: t.editor.toolbar.export,
-                  selected: showExportOptions,
-                  enabled: !widget.readOnly,
-                  onPressed: toggleExportBar,
-                      child: child!,
-                );
-              },
-              child: const AdaptiveIcon(
-                icon: Icons.share,
-                cupertinoIcon: CupertinoIcons.share,
-              ),
-            ),
             if (widget.toggleCircuitMode != null) ...[
               ToolbarDockSeparator(axis: axis),
               ToolbarIconButton(
@@ -585,7 +588,33 @@ class _ToolbarState extends State<Toolbar> {
                 ),
               ),
             ],
-            ],
+        ];
+
+        final maxExtent = isToolbarVertical
+            ? constraints.maxHeight
+            : constraints.maxWidth;
+        final canPin = maxExtent >= Toolbar._minExtentForPinning;
+        return ToolbarDock(
+          axis: axis,
+          scrollable: !canPin,
+          child: Flex(
+            direction: axis,
+            mainAxisSize: .min,
+            children: canPin
+                ? [
+                    Flexible(
+                      child: SingleChildScrollView(
+                        scrollDirection: axis,
+                        child: Flex(
+                          direction: axis,
+                          mainAxisSize: .min,
+                          children: tools,
+                        ),
+                      ),
+                    ),
+                    ...pinned,
+                  ]
+                : [...tools, ...pinned],
           ),
         );
       },

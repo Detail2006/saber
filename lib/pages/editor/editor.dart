@@ -2099,6 +2099,7 @@ class EditorState extends State<Editor> {
             minimumSize: const WidgetStatePropertyAll(
               Size.square(ToolbarDock.touchTarget),
             ),
+            maximumSize: const WidgetStatePropertyAll(Size.infinite),
             visualDensity: VisualDensity.standard,
           ),
     );

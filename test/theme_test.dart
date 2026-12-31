@@ -61,8 +61,15 @@ void main() {
         Size(753, 1205), // tablet portrait
         Size(1205, 753), // tablet landscape
         Size(700, 360), // phone landscape
+        Size(400, 800), // phone portrait
       ])
-        testWidgets('${alignment.name} at $size', (tester) async {
+        for (final platform in const [
+          TargetPlatform.android,
+          TargetPlatform.linux,
+        ])
+          testWidgets('${alignment.name} at $size on ${platform.name}', (
+            tester,
+          ) async {
           tester.view.physicalSize = size;
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
@@ -75,7 +82,14 @@ void main() {
           });
 
           await tester.pumpWidget(
-            MaterialApp(home: Editor(path: '/dock-test')),
+            MaterialApp(
+              theme: SaberTheme.createThemeFromSeed(
+                SaberTheme.defaultAccent,
+                .dark,
+                platform,
+              ),
+              home: Editor(path: '/dock-test'),
+            ),
           );
           final state = tester.state<EditorState>(find.byType(Editor));
           addTearDown(state.cancelAutosaveAndMarkSaved);

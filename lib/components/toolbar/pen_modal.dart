@@ -111,6 +111,7 @@ class const _PenSelector({
             : Colors.transparent,
         shape: const CircleBorder(),
         fixedSize: const Size.square(ToolbarDock.touchTarget),
+        maximumSize: Size.infinite,
         padding: .zero,
         visualDensity: VisualDensity.standard,
         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
