@@ -255,7 +255,7 @@ class _ToolbarState extends State<Toolbar> {
         valueListenable: showExportOptions,
         builder: (context, showExportOptions, child) {
           return Collapsible(
-            axis: axis.opposite,
+            axis: isToolbarVertical ? .horizontal : .vertical,
             maintainState: true,
             collapsed: !showExportOptions,
             child: child!,
@@ -275,7 +275,7 @@ class _ToolbarState extends State<Toolbar> {
         valueListenable: toolOptionsType,
         builder: (context, toolOptionsType, _) {
           return Collapsible(
-            axis: axis.opposite,
+            axis: isToolbarVertical ? .horizontal : .vertical,
             maintainState: true,
             collapsed: toolOptionsType == .hide,
             child: switch (toolOptionsType) {
@@ -304,7 +304,7 @@ class _ToolbarState extends State<Toolbar> {
         valueListenable: showColorOptions,
         builder: (context, showColorOptions, child) {
           return Collapsible(
-            axis: axis.opposite,
+            axis: isToolbarVertical ? .horizontal : .vertical,
             maintainState: true,
             collapsed: !showColorOptions,
             child: child!,
@@ -349,7 +349,7 @@ class _ToolbarState extends State<Toolbar> {
             ),
           );
           return Collapsible(
-            axis: axis.opposite,
+            axis: isToolbarVertical ? .horizontal : .vertical,
             maintainState: false,
             collapsed: !widget.textEditing || isCircuitMode || quill == null,
             child: quill != null
