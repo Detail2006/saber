@@ -53,6 +53,8 @@ class CircuitIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     const style = ButtonStyle(
       minimumSize: WidgetStatePropertyAll(Size.square(48)),
+      // Yaru caps icon buttons at 34px, which would contradict the minimum
+      maximumSize: WidgetStatePropertyAll(Size.infinite),
       padding: WidgetStatePropertyAll(EdgeInsets.all(8)),
       visualDensity: .standard,
     );
