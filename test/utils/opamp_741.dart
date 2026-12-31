@@ -81,6 +81,10 @@ CircuitDocument build741() {
   resistor('R7', 89, 28, 27, 'Ω');
   resistor('R11', 87, 54, 50, 'kΩ');
 
+  document = document.update(
+    document.componentById('R10')!.copyWith(isMirrored: true),
+  );
+
   part(.capacitor, 'Cc', 53, 31);
   document = document.update(
     document.componentById('Cc')!.copyWith(value: 30, unit: 'pF'),

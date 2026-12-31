@@ -26,21 +26,6 @@ CircuitDocument _rcCircuit() =>
         .connect(_terminal('C1', 1), _terminal('GND1', 0))
         .connect(_terminal('V1', 1), _terminal('GND1', 0));
 
-/// Every grid point of a route, including the ones between its corners.
-List<GridPoint> _pointsOf(List<GridPoint> route) {
-  final points = [route.first];
-  for (final corner in route.skip(1)) {
-    while (points.last != corner) {
-      final last = points.last;
-      points.add((
-        x: last.x + (corner.x - last.x).sign,
-        y: last.y + (corner.y - last.y).sign,
-      ));
-    }
-  }
-  return points;
-}
-
 void main() {
   group('nodes', () {
     test('joins wires in a row and puts ground first', () {

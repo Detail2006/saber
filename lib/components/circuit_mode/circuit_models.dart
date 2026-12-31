@@ -591,6 +591,15 @@ class const CircuitWire({
     return corners;
   }
 
+  static GridPoint _corner(
+    GridPoint from,
+    GridPoint to, {
+    required bool isHorizontalFirst,
+  }) {
+    if (isHorizontalFirst) return (x: to.x, y: from.y);
+    return (x: from.x, y: to.y);
+  }
+
   /// A line from [from] to [to] with at most one corner, which is square.
   static List<GridPoint> squareLine(
     GridPoint from,
@@ -598,7 +607,7 @@ class const CircuitWire({
     required bool isHorizontalFirst,
   }) => simplify([
     from,
-    isHorizontalFirst ? (x: to.x, y: from.y) : (x: from.x, y: to.y),
+    _corner(from, to, isHorizontalFirst: isHorizontalFirst),
     to,
   ]);
 
@@ -620,7 +629,7 @@ class const CircuitWire({
     if (isBranched)
       return simplify([
         ...points,
-        isHorizontal ? (x: to.x, y: last.y) : (x: last.x, y: to.y),
+        _corner(last, to, isHorizontalFirst: isHorizontal),
         to,
       ]);
 
@@ -630,13 +639,13 @@ class const CircuitWire({
       if (isHorizontal ? other.x == before.x : other.y == before.y)
         return simplify([
           ...start.take(start.length - 1),
-          isHorizontal ? (x: before.x, y: to.y) : (x: to.x, y: before.y),
+          _corner(before, to, isHorizontalFirst: !isHorizontal),
           to,
         ]);
     }
     return simplify([
       ...start,
-      isHorizontal ? (x: to.x, y: before.y) : (x: before.x, y: to.y),
+      _corner(before, to, isHorizontalFirst: isHorizontal),
       to,
     ]);
   }
@@ -1442,7 +1451,7 @@ class CircuitDocument({
         continue;
       }
       var name = _spiceName(node.name);
-      while (!taken.add(name.toLowerCase())) name += '_';
+      while (!taken.add(name.toLowerCase())) name = '${name}_';
       spiceNames[node.name] = name;
     }
     String nodeOf(CircuitComponent component, int index) =>

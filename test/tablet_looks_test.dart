@@ -206,16 +206,17 @@ void main() {
       .dcSource, .acSource, .currentSource, .dependentCurrent, .zener, .led, //
       .nmos, .pmos, .npn, .pnp,
     ].indexed)
-      circuit = circuit.add(type, (x: 4 + i * 5, y: 23));
+      circuit = circuit.add(type, (x: 3 + i * 5, y: 21));
     circuit = circuit
-        .add(.port, (x: 4, y: 29))
-        .add(.probe, (x: 9, y: 29))
-        .add(.opAmp, (x: 16, y: 29))
-        .add(.positiveSupply, (x: 24, y: 29))
-        .add(.negativeSupply, (x: 30, y: 29));
-    circuit = circuit.update(
-      circuit.componentById('G1')!.copyWith(note: 'gm·vπ'),
-    );
+        .add(.port, (x: 4, y: 26))
+        .add(.probe, (x: 9, y: 26))
+        .add(.opAmp, (x: 16, y: 26))
+        .add(.positiveSupply, (x: 24, y: 26))
+        .add(.negativeSupply, (x: 30, y: 26));
+    circuit = circuit
+        .update(circuit.componentById('G1')!.copyWith(note: 'gm·vπ'))
+        .update(circuit.componentById('L1')!.copyWith(isMirrored: true))
+        .update(circuit.componentById('C1')!.copyWith(isMirrored: true));
     state.coreInfo.pages.first.circuit = circuit;
     await tester.tap(find.byTooltip('Circuit Mode'));
     await tester.pump(const Duration(seconds: 1));

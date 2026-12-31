@@ -168,6 +168,15 @@ abstract class CircuitGeometry {
         final base = toPage(component.terminalPoints[1]);
         final away = center - base;
         direction = away / away.distance;
+        // A bit lower, since wires often go straight on from the base
+        if (direction.dy.abs() < 0.3)
+          return (
+            anchor: Offset(
+              body.center.dx + direction.dx * (body.width / 2 + 5),
+              body.center.dy + 13,
+            ),
+            direction: direction,
+          );
       default:
         direction = const Offset(0, -1);
     }
@@ -726,12 +735,11 @@ class CircuitPainter extends CustomPainter {
       ..paint(canvas, CircuitGeometry.textOriginOf(label))
       ..dispose();
     // Shows which point it names
-    if (isEditing)
+    if (isEditing && isSelected)
       _paintHandle(
         canvas,
         CircuitGeometry.toPage(label.position),
-        color: isSelected ? accent : ink.withValues(alpha: 0.6),
-        size: 5,
+        size: 6,
       );
   }
 
@@ -747,19 +755,14 @@ class CircuitPainter extends CustomPainter {
     textDirection: textDirection,
   )..layout();
 
-  void _paintHandle(
-    Canvas canvas,
-    Offset center, {
-    Color? color,
-    double size = 9,
-  }) {
+  void _paintHandle(Canvas canvas, Offset center, {double size = 9}) {
     final square = Rect.fromCenter(center: center, width: size, height: size);
     canvas
       ..drawRect(square, Paint()..color = background)
       ..drawRect(
         square,
         Paint()
-          ..color = color ?? accent
+          ..color = accent
           ..style = .stroke
           ..strokeWidth = 1.5,
       );
