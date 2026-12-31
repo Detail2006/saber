@@ -8,7 +8,7 @@ import 'package:saber/data/class_folders.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/routes.dart';
 
-/// The chalkboard at the side of the home screen, with the pages and classes.
+/// The bar at the side of the home screen, with the pages and classes.
 class LibrarySidebar extends StatefulWidget {
   const new({
     super.key,
@@ -25,8 +25,8 @@ class LibrarySidebar extends StatefulWidget {
 
   static const width = 248.0, compactWidth = 80.0;
 
-  static const _ink = Color(0xFFF1F4EC);
-  static const _button = Color(0xFFF3E9C6), _onButton = Color(0xFF23301F);
+  static const _ink = Color(0xFFFBF3EF);
+  static const _button = Color(0xFFFBF6E9), _onButton = Color(0xFF5A101D);
 
   @override
   State<LibrarySidebar> createState() => _LibrarySidebarState();
@@ -84,8 +84,8 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
 
     return Material(
       color: theme.brightness == .dark
-          ? SaberTheme.darkChalkboard
-          : SaberTheme.chalkboard,
+          ? SaberTheme.darkSidebar
+          : SaberTheme.sidebar,
       child: SafeArea(
         right: false,
         child: SizedBox(
@@ -114,7 +114,7 @@ class _LibrarySidebarState extends State<LibrarySidebar> {
               if (_classes.covers.isNotEmpty) ...[
                 const Padding(
                   padding: .fromLTRB(12, 16, 12, 12),
-                  child: Divider(height: 1, color: Color(0x33F1F4EC)),
+                  child: Divider(height: 1, color: Color(0x33FBF3EF)),
                 ),
                 for (final MapEntry(key: name, value: cover)
                     in _classes.covers.entries)
@@ -151,8 +151,8 @@ class _BinderSpine extends StatelessWidget {
           height: 22,
           decoration: BoxDecoration(
             color: color,
-            // Some colors are close to the chalkboard's
-            border: .all(color: const Color(0x99F1F4EC)),
+            // Some colors are close to the sidebar's
+            border: .all(color: const Color(0x99FBF3EF)),
             borderRadius: .circular(3),
           ),
         ),
@@ -180,7 +180,7 @@ class _Tile extends StatelessWidget {
     final tile = Padding(
       padding: const .symmetric(vertical: 2),
       child: Material(
-        color: isSelected ? const Color(0x26F1F4EC) : Colors.transparent,
+        color: isSelected ? const Color(0x26FBF3EF) : Colors.transparent,
         borderRadius: .circular(10),
         clipBehavior: .antiAlias,
         child: InkWell(
