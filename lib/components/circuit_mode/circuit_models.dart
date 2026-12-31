@@ -433,7 +433,7 @@ class CircuitDocument({
   CircuitDocument update(CircuitComponent changed) => CircuitDocument(
     components: [
       for (final component in components)
-        component.id == changed.id ? changed : component,
+        if (component.id == changed.id) changed else component,
     ],
     wires: wires,
   );
