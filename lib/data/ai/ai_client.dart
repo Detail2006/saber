@@ -299,7 +299,9 @@ CLASSES:
           model,
         );
       } on _KeyRejected {
-        throw const AiException('The API key was rejected. Check it and retry.');
+        throw const AiException(
+          'The API key was rejected. Check it and retry.',
+        );
       } on AiException catch (e) {
         log.warning('$model failed: $e');
         firstError ??= e;

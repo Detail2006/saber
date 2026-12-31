@@ -16,8 +16,8 @@ import 'package:saber/data/flavor_config.dart';
 
 import 'utils/test_mock_channel_handlers.dart';
 
-http.Response _reply(String text, {String finishReason = 'stop'}) => http
-    .Response.bytes(
+http.Response _reply(String text, {String finishReason = 'stop'}) =>
+    http.Response.bytes(
       utf8.encode(
         jsonEncode({
           'choices': [
@@ -79,8 +79,10 @@ void main() {
       expect(cards[0].answer, r'$\frac{1}{2} = 0.5$');
       expect(cards[1].question, "State Newton's second law.");
       expect(cards[1].answer, 'Force equals mass times acceleration.');
-      expect(cards.every((c) => c.pageIndex == 3 && c.imageHash == 'hash'),
-          true);
+      expect(
+        cards.every((c) => c.pageIndex == 3 && c.imageHash == 'hash'),
+        true,
+      );
     });
 
     test('skips cards with a blank question or answer', () {
@@ -94,8 +96,10 @@ void main() {
         'A question with no answer.',
       ].join('\n');
 
-      expect(FlashcardsStore.parse(reply, pageIndex: 0, imageHash: 'h'),
-          isEmpty);
+      expect(
+        FlashcardsStore.parse(reply, pageIndex: 0, imageHash: 'h'),
+        isEmpty,
+      );
     });
 
     test('a stray question before a complete card is dropped', () {
@@ -186,12 +190,8 @@ void main() {
   });
 
   group('FlashcardsStore.areOutdated', () {
-    PageNotes notes(String hash, String markdown) => PageNotes(
-      pageIndex: 0,
-      imageHash: hash,
-      markdown: markdown,
-      model: '',
-    );
+    PageNotes notes(String hash, String markdown) =>
+        PageNotes(pageIndex: 0, imageHash: hash, markdown: markdown, model: '');
     final cards = [
       _card(0, 'a', notesHash: FlashcardsStore.hashNotes('first')),
     ];
@@ -223,13 +223,10 @@ void main() {
       await _setUpFolder(parent);
 
       const notePath = '$parent/Notes.sbn2';
-      await FlashcardsStore.save(
-        notePath,
-        const [
-          Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q0', answer: 'A0'),
-          Flashcard(pageIndex: 1, imageHash: 'b', question: 'Q1', answer: 'A1'),
-        ],
-      );
+      await FlashcardsStore.save(notePath, const [
+        Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q0', answer: 'A0'),
+        Flashcard(pageIndex: 1, imageHash: 'b', question: 'Q1', answer: 'A1'),
+      ]);
 
       expect(
         FlashcardsStore.find(
@@ -241,33 +238,22 @@ void main() {
       );
 
       // Remaking page 0 leaves page 1's cards alone.
-      await FlashcardsStore.save(
-        notePath,
-        const [
-          Flashcard(
-            pageIndex: 0,
-            imageHash: 'c',
-            question: 'Q0 new',
-            answer: 'A0 new',
-          ),
-        ],
-      );
+      await FlashcardsStore.save(notePath, const [
+        Flashcard(
+          pageIndex: 0,
+          imageHash: 'c',
+          question: 'Q0 new',
+          answer: 'A0 new',
+        ),
+      ]);
       final all = await FlashcardsStore.load(notePath);
       expect(all, hasLength(2));
       expect(
-        FlashcardsStore.find(
-          all,
-          pageIndex: 0,
-          imageHash: 'c',
-        ).single.question,
+        FlashcardsStore.find(all, pageIndex: 0, imageHash: 'c').single.question,
         'Q0 new',
       );
       expect(
-        FlashcardsStore.find(
-          all,
-          pageIndex: 1,
-          imageHash: 'b',
-        ).single.question,
+        FlashcardsStore.find(all, pageIndex: 1, imageHash: 'b').single.question,
         'Q1',
       );
     });
@@ -296,15 +282,18 @@ void main() {
       expect(await saved(), unorderedEquals([(1, 'a'), (1, 'b'), (1, 'c')]));
     });
 
-    test('save replaces all of a page\'s old cards with all new ones', () async {
-      const parent = '/flashcards_several_test';
-      await _setUpFolder(parent);
-      const notePath = '$parent/Notes.sbn2';
-      await FlashcardsStore.save(notePath, [_card(0, 'a'), _card(0, 'a')]);
-      await FlashcardsStore.save(notePath, [_card(0, 'b'), _card(0, 'b')]);
-      final all = await FlashcardsStore.load(notePath);
-      expect(all.map((card) => card.imageHash), ['b', 'b']);
-    });
+    test(
+      'save replaces all of a page\'s old cards with all new ones',
+      () async {
+        const parent = '/flashcards_several_test';
+        await _setUpFolder(parent);
+        const notePath = '$parent/Notes.sbn2';
+        await FlashcardsStore.save(notePath, [_card(0, 'a'), _card(0, 'a')]);
+        await FlashcardsStore.save(notePath, [_card(0, 'b'), _card(0, 'b')]);
+        final all = await FlashcardsStore.load(notePath);
+        expect(all.map((card) => card.imageHash), ['b', 'b']);
+      },
+    );
 
     test('one bad entry does not lose the other cards', () {
       List<Flashcard> decode(String json) =>
@@ -366,23 +355,19 @@ void main() {
 
   group('AiClient.flashcards', () {
     AiClient client(String answer) => AiClient(
-          apiKey: 'key',
-          baseUrl: 'https://example.com',
-          models: const ['gemini-4-hydrogen'],
-          httpClient: MockClient((request) async {
-            if (request.url.path.endsWith('/models'))
-              return http.Response(
-                '{"data":[{"id":"gemini-4-hydrogen"}]}',
-                200,
-              );
-            return _reply(answer);
-          }),
-        );
+      apiKey: 'key',
+      baseUrl: 'https://example.com',
+      models: const ['gemini-4-hydrogen'],
+      httpClient: MockClient((request) async {
+        if (request.url.path.endsWith('/models'))
+          return http.Response('{"data":[{"id":"gemini-4-hydrogen"}]}', 200);
+        return _reply(answer);
+      }),
+    );
 
     test('sends the notes and reports the model', () async {
-      final reply = await client('===Q===\nQ?\n===A===\nA.\n').flashcards(
-        'notes',
-      );
+      final reply = await client('===Q===\nQ?\n===A===\nA.\n')
+          .flashcards('notes');
       // cleanNotes trims the reply, so the trailing newline is dropped.
       expect(reply.text, '===Q===\nQ?\n===A===\nA.');
       expect(reply.model, 'gemini-4-hydrogen');
@@ -400,7 +385,9 @@ void main() {
               200,
             );
           final model = (jsonDecode(request.body) as Map)['model'] as String;
-          return model.contains('first') ? http.Response('no', 429) : _reply('ok');
+          return model.contains('first')
+              ? http.Response('no', 429)
+              : _reply('ok');
         }),
       );
       final reply = await client.flashcards('notes');
@@ -432,13 +419,10 @@ void main() {
     }
 
     testWidgets('reveals, learns cards, and restarts', (tester) async {
-      await pump(
-        const [
-          Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q1', answer: 'A1'),
-          Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q2', answer: 'A2'),
-        ],
-        tester,
-      );
+      await pump(const [
+        Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q1', answer: 'A1'),
+        Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q2', answer: 'A2'),
+      ], tester);
 
       expect(find.text('0/2 learned'), findsOneWidget);
       expect(find.text('Show answer'), findsOneWidget);
@@ -467,12 +451,9 @@ void main() {
     });
 
     testWidgets('tapping the card reveals the answer', (tester) async {
-      await pump(
-        const [
-          Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q1', answer: 'A1'),
-        ],
-        tester,
-      );
+      await pump(const [
+        Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q1', answer: 'A1'),
+      ], tester);
 
       expect(find.text('Got it'), findsNothing);
       await tester.tap(find.text('Tap to reveal the answer'));
@@ -482,12 +463,9 @@ void main() {
     });
 
     testWidgets('Again keeps the card and the progress', (tester) async {
-      await pump(
-        const [
-          Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q1', answer: 'A1'),
-        ],
-        tester,
-      );
+      await pump(const [
+        Flashcard(pageIndex: 0, imageHash: 'a', question: 'Q1', answer: 'A1'),
+      ], tester);
 
       await tester.tap(find.text('Show answer'));
       await tester.pumpAndSettle();
@@ -677,10 +655,7 @@ void main() {
       expect(pagesRead, 0);
 
       await choose(tester, 'Study this page');
-      await waitUntil(
-        tester,
-        () => find.text('Remake').evaluate().isNotEmpty,
-      );
+      await waitUntil(tester, () => find.text('Remake').evaluate().isNotEmpty);
       await tester.tap(find.text('Remake'));
       await waitUntil(tester, isStudying);
 

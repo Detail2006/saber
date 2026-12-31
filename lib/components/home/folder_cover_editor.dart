@@ -246,9 +246,9 @@ class _FolderCoverEditorState extends State<FolderCoverEditor> {
             ),
             const SizedBox(width: 8),
             FilledButton(
-              onPressed: () => Navigator.of(
-                context,
-              ).pop(FolderCover(color: _color, strokes: _strokes)),
+              onPressed: () =>
+                  Navigator.of(context)
+                      .pop(FolderCover(color: _color, strokes: _strokes)),
               child: const Text('Save'),
             ),
           ],

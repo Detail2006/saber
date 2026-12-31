@@ -110,10 +110,7 @@ void main() {
       expect(request['model'], 'protected.gpt-6.3-astra');
       expect(request['max_completion_tokens'], isPositive);
       expect(request.containsKey('max_tokens'), false);
-      expect(
-        page.explanation!.turns.single.model,
-        'protected.gpt-6.3-astra',
-      );
+      expect(page.explanation!.turns.single.model, 'protected.gpt-6.3-astra');
     });
 
     test('falls back to the usual models', () async {
@@ -136,10 +133,7 @@ void main() {
       final page = explainer('limit');
       await page.ask('');
       expect(requests, hasLength(2));
-      expect(
-        page.explanation!.turns.single.model,
-        'protected.gpt-6.3-astra',
-      );
+      expect(page.explanation!.turns.single.model, 'protected.gpt-6.3-astra');
     });
 
     test('other requests still use max_tokens', () async {
@@ -166,10 +160,10 @@ void main() {
         'user',
       ]);
       expect(firstText(requests.last), endsWith('Why 0?'));
-      expect((sent.first['content'] as List).last, containsPair(
-        'type',
-        'image_url',
-      ));
+      expect(
+        (sent.first['content'] as List).last,
+        containsPair('type', 'image_url'),
+      );
       expect(sent[1]['content'], 'First answer');
       expect(sent[2]['content'], 'And then?');
     });
@@ -387,10 +381,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
       expect(find.text('Page 1 explained'), findsOneWidget);
-      expect(
-        find.textContaining('protected.gpt-6.3-astra'),
-        findsOneWidget,
-      );
+      expect(find.textContaining('protected.gpt-6.3-astra'), findsOneWidget);
       expect(find.text('Continue'), findsOneWidget);
       // A follow-up can't be blank
       final button = tester.widget<FilledButton>(find.byType(FilledButton));

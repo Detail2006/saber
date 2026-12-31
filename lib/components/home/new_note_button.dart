@@ -56,9 +56,8 @@ class NewNoteButton extends StatefulWidget {
       if (!context.mounted) return;
       unawaited(context.push(RoutePaths.editImportPdf(notePath, filePath)));
     } else if (context.mounted) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(t.home.invalidFormat)));
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(t.home.invalidFormat)));
     }
   }
 }

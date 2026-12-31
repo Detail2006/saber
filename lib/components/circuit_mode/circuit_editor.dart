@@ -10,8 +10,11 @@ import 'package:saber/data/editor/page.dart';
 
 /// Called with a page's new circuit. Edits in a row with the same [mergeKey]
 /// should be undone together, e.g. the digits of a value.
-typedef OnCircuitEdit =
-    void Function(EditorPage page, CircuitDocument circuit, {String? mergeKey});
+typedef OnCircuitEdit = void Function(
+  EditorPage page,
+  CircuitDocument circuit, {
+  String? mergeKey,
+});
 
 /// What's selected and being dragged while circuits are edited on the pages.
 ///
@@ -238,8 +241,9 @@ class CircuitEditor extends ChangeNotifier {
     _previewLayout = CircuitLayout.route(
       preview,
       keep: {
-        for (final MapEntry(key: wire, value: route)
-            in layoutOf(page).routes.entries)
+        for (final MapEntry(key: wire, value: route) in layoutOf(
+          page,
+        ).routes.entries)
           if (wire.a.component != component.id &&
               wire.b.component != component.id)
             wire: route,

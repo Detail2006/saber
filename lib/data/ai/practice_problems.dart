@@ -338,7 +338,8 @@ PAIRS:
     if (saved) return result;
     return (
       practice: result.practice,
-      warning: "These problems couldn't be saved, so they'll be lost when you "
+      warning:
+          "These problems couldn't be saved, so they'll be lost when you "
           'close this.',
     );
   }
@@ -508,8 +509,11 @@ PAIRS:
         problems.add(
           PracticeProblem(
             problem: problem,
-            hint: RegExp(r'^(?:none|n/a)?\W*$', caseSensitive: false)
-                    .hasMatch(hint)
+            hint:
+                RegExp(
+                  r'^(?:none|n/a)?\W*$',
+                  caseSensitive: false,
+                ).hasMatch(hint)
                 ? null
                 : hint,
             solution: solution,

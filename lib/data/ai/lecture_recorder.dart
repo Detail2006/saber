@@ -30,9 +30,7 @@ abstract class TranscriptStore {
 
   static Future<List<TranscriptEntry>> load(String notePath) async {
     final bytes = await FileManager.readFile('$notePath$extension');
-    return bytes == null
-        ? []
-        : parse(utf8.decode(bytes, allowMalformed: true));
+    return bytes == null ? [] : parse(utf8.decode(bytes, allowMalformed: true));
   }
 
   @visibleForTesting

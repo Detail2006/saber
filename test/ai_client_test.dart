@@ -72,9 +72,8 @@ void main() {
     });
 
     test('says when a page was cut off', () async {
-      final reply = await client(
-        (_) => _reply('half', finishReason: 'length'),
-      ).readPage(png);
+      final reply = await client((_) => _reply('half', finishReason: 'length'))
+          .readPage(png);
       expect(reply.text, contains('cut off'));
     });
 

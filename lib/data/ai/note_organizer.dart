@@ -119,12 +119,12 @@ abstract class NoteOrganizer {
     if (!_pending.add(notePath)) return null;
     try {
       final file = notePath + Editor.extension;
-      final typedNotes = (await PageNotesStore.load(
-        file,
-      )).map((notes) => notes.markdown).join('\n\n');
-      final transcript = (await TranscriptStore.load(
-        file,
-      )).map((entry) => entry.text).join(' ');
+      final typedNotes = (await PageNotesStore.load(file))
+          .map((notes) => notes.markdown)
+          .join('\n\n');
+      final transcript = (await TranscriptStore.load(file))
+          .map((entry) => entry.text)
+          .join(' ');
 
       final classes = parseClasses(stows.classList.value);
       final client = await AiClient.fromSettings(models: _models);
@@ -133,10 +133,7 @@ abstract class NoteOrganizer {
         choice = await client.chooseClass(
           classes: [
             for (final ClassFolder(:folder, :description) in classes)
-              if (description.isEmpty)
-                folder
-              else
-                '$folder: $description',
+              if (description.isEmpty) folder else '$folder: $description',
           ],
           title: p.posix.basename(notePath),
           typedNotes: typedNotes,

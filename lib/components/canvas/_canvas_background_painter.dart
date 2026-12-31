@@ -119,8 +119,10 @@ class CanvasBackgroundPainter extends CustomPainter {
 
     // Draw a sparser pattern when zoomed out
     final step = lineHeight * (area.longestSide > 7000 ? 4.0 : 1.0);
-    final firstX = (area.left / step).ceil(), lastX = (area.right / step).floor();
-    final firstY = (area.top / step).ceil(), lastY = (area.bottom / step).floor();
+    final firstX = (area.left / step).ceil(),
+        lastX = (area.right / step).floor();
+    final firstY = (area.top / step).ceil(),
+        lastY = (area.bottom / step).floor();
 
     final points = <double>[];
     switch (pattern) {

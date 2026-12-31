@@ -141,10 +141,10 @@ void main() {
     );
     await tester.pump();
     expect(_onScreen(state, (x: 14, y: 12)).dy, lessThan(before.dy - 50));
-    expect(
-      state.coreInfo.pages.first.circuit.components.single.position,
-      (x: 14, y: 12),
-    );
+    expect(state.coreInfo.pages.first.circuit.components.single.position, (
+      x: 14,
+      y: 12,
+    ));
   });
 
   testWidgets('the pen bar can be moved', (tester) async {
@@ -165,10 +165,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(stows.editorToolbarAlignment.value, side);
       // The parts stay at the bottom
-      expect(
-        tester.getCenter(find.byTooltip('Resistor')).dy,
-        greaterThan(600),
-      );
+      expect(tester.getCenter(find.byTooltip('Resistor')).dy, greaterThan(600));
     }
   });
 

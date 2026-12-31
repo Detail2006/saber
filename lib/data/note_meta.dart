@@ -40,9 +40,11 @@ class const NoteMeta({
   @visibleForTesting
   static String describeDate(DateTime date, DateTime now) {
     // UTC so that daylight saving time doesn't matter
-    final days = DateTime.utc(now.year, now.month, now.day)
-        .difference(DateTime.utc(date.year, date.month, date.day))
-        .inDays;
+    final days = DateTime.utc(
+      now.year,
+      now.month,
+      now.day,
+    ).difference(DateTime.utc(date.year, date.month, date.day)).inDays;
     final time = DateFormat.jm().format(date);
     return switch (days) {
       0 => 'Today, $time',

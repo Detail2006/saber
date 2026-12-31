@@ -110,11 +110,7 @@ class SpeechTranscriber {
 
 const _workerFinished = true;
 
-typedef _WorkerArgs = ({
-  SendPort toMain,
-  SpeechModel model,
-  String directory,
-});
+typedef _WorkerArgs = ({SendPort toMain, SpeechModel model, String directory});
 
 void _runWorker(_WorkerArgs args) {
   sherpa.initBindings();

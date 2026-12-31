@@ -118,9 +118,10 @@ class _LecturePanelState extends State<LecturePanel> {
     final client = await AiClient.fromSettings();
     try {
       final reply = await client.catchUp(
-        transcript: TranscriptStore.latest(recorder.entries, _catchUpDuration)
-            .map((entry) => entry.text)
-            .join('\n'),
+        transcript: TranscriptStore.latest(
+          recorder.entries,
+          _catchUpDuration,
+        ).map((entry) => entry.text).join('\n'),
         page: await widget.getPageImage(widget.getCurrentPageIndex()),
       );
       summary = reply.text;

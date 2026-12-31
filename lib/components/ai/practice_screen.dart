@@ -410,9 +410,8 @@ class _PracticeScreenState extends State<PracticeScreen> {
 
   Widget _label(BuildContext context, String text) => Text(
     text,
-    style: TextTheme.of(
-      context,
-    ).labelLarge?.copyWith(color: ColorScheme.of(context).primary),
+    style: TextTheme.of(context).labelLarge
+        ?.copyWith(color: ColorScheme.of(context).primary),
   );
 
   Widget _markdown(String text, TextStyle? style) => GptMarkdown(

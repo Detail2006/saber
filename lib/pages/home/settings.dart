@@ -165,9 +165,8 @@ class _SettingsPageState extends State<SettingsPage> {
               shape: const Border(),
               title: Text(
                 t.home.titles.settings,
-                style: TextTheme.of(
-                  context,
-                ).headlineMedium?.copyWith(fontWeight: .w700),
+                style: TextTheme.of(context).headlineMedium
+                    ?.copyWith(fontWeight: .w700),
               ),
               actions: [
                 if (UpdateManager.status.value != .upToDate)

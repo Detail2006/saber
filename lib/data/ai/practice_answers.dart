@@ -32,9 +32,8 @@ abstract class PracticeAnswers {
     s = s.replaceAll(RegExp(r'^\*\*|\*\*$'), '');
     s = s.replaceAll(RegExp(r'\\?\$'), '').trim();
     s = s.replaceAll(RegExp(r'[.\s]+$'), '');
-    final boxed = RegExp(
-      r'^\\boxed\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}$',
-    ).firstMatch(s);
+    final boxed = RegExp(r'^\\boxed\{([^{}]*(?:\{[^{}]*\}[^{}]*)*)\}$')
+        .firstMatch(s);
     if (boxed != null) s = boxed[1]!;
 
     s = s.replaceAll(RegExp(r'(?<!\\)\\!'), '');
