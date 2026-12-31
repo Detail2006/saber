@@ -141,7 +141,6 @@ class _SettingsPageState extends State<SettingsPage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
     platform = Theme.of(context).platform;
     final cupertino = platform.isCupertino;
 

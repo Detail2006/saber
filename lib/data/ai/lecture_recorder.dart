@@ -97,7 +97,9 @@ class LectureRecorder extends ChangeNotifier {
   SpeechTranscriber? _transcriber;
   StreamSubscription<Uint8List>? _audio;
   StreamSubscription<RecordState>? _states;
+  // ignore: cancel_subscriptions
   Future<void> _saving = Future.value();
+  // ignore: cancel_subscriptions
   var _disposed = false;
 
   /// Completes once everything is saved after calling [dispose].

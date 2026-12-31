@@ -205,7 +205,7 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
       _ when circuit == null || circuit.isEmpty =>
         'Tap a part, then tap the page',
       _ => [
-        if (!circuit!.hasGround) 'No ground yet',
+        if (!circuit.hasGround) 'No ground yet',
         if (open == 1)
           '1 open terminal'
         else if (open > 1)

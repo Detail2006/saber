@@ -59,6 +59,10 @@ class InnerCanvas extends StatefulWidget {
 
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
+  /// The lines on the paper, which don't depend on the app's color.
+  static const _ruleColor = Color(0xFF3B82F6);
+  static const _marginColor = Color(0xFFE0524D);
+
   @override
   State<InnerCanvas> createState() => _InnerCanvasState();
 }
@@ -77,9 +81,6 @@ class _InnerCanvasState extends State<InnerCanvas> {
         widget.coreInfo.backgroundColor ?? InnerCanvas.defaultBackgroundColor;
 
     final primaryColor = colorScheme.primary.withInversion(invertColorScheme);
-    final secondaryColor = colorScheme.secondary.withInversion(
-      invertColorScheme,
-    );
 
     if (widget.coreInfo.pages.isEmpty) {
       return SizedBox(width: widget.width, height: widget.height);
@@ -138,8 +139,12 @@ class _InnerCanvasState extends State<InnerCanvas> {
           }(),
           lineHeight: widget.coreInfo.lineHeight,
           lineThickness: widget.coreInfo.lineThickness,
-          primaryColor: primaryColor,
-          secondaryColor: secondaryColor,
+          primaryColor: InnerCanvas._ruleColor.withInversion(
+            invertColorScheme,
+          ),
+          secondaryColor: InnerCanvas._marginColor.withInversion(
+            invertColorScheme,
+          ),
           isBoard: page.isBoard,
           visibleRect: page.visibleRect,
         ),

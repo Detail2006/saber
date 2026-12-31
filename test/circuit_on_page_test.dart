@@ -145,6 +145,8 @@ void main() {
       x: 14,
       y: 12,
     ));
+    // Wait for the zoom controls to hide
+    await tester.pump(const Duration(seconds: 6));
   });
 
   testWidgets('the pen bar can be moved', (tester) async {

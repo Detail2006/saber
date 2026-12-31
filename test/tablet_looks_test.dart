@@ -133,10 +133,10 @@ void main() {
       }
 
       state.coreInfo.pages.first.circuit = CircuitDocument()
-          .add(.dcSource, (x: 34, y: 20))
-          .add(.resistor, (x: 39, y: 16))
-          .add(.capacitor, (x: 46, y: 20))
-          .add(.ground, (x: 40, y: 25))
+          .add(.dcSource, (x: 32, y: 34))
+          .add(.resistor, (x: 37, y: 31))
+          .add(.capacitor, (x: 44, y: 34))
+          .add(.ground, (x: 38, y: 38))
           .connect(_terminal('V1', 0), _terminal('R1', 0))
           .connect(_terminal('R1', 1), _terminal('C1', 0))
           .connect(_terminal('C1', 1), _terminal('GND1', 0))
@@ -145,7 +145,7 @@ void main() {
       await tester.pump();
       await tester.tapAt(
         state.coreInfo.pages.first.renderBox!.localToGlobal(
-          const Offset(780, 320),
+          const Offset(740, 620),
         ),
       );
       await _expectLooks(tester, name);

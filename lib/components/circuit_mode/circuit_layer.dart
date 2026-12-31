@@ -1,4 +1,3 @@
-import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/circuit_mode/circuit_editor.dart';
 import 'package:saber/components/circuit_mode/circuit_painter.dart';
