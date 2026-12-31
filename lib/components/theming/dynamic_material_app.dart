@@ -1,7 +1,6 @@
 import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart';
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_localizations/flutter_localizations.dart'
@@ -23,7 +22,7 @@ class DynamicMaterialApp extends StatefulHookWidget {
     super.key,
     required this.title,
     required this.router,
-    this.defaultSwatch = Colors.yellow,
+    this.defaultSwatch = SaberTheme.defaultAccent,
   });
 
   final String title;
@@ -99,7 +98,7 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
     // Use Yaru theme, with or without [chosenAccentColor]
     if (platform == .linux) {
       return YaruBuilder(
-        primary: chosenAccentColor, // if null, falls back to system color
+        primary: chosenAccentColor ?? widget.defaultSwatch,
         platform: platform,
         builder: (context, theme) {
           return ExplicitlyThemedApp(
@@ -116,47 +115,13 @@ class DynamicMaterialAppState extends State<DynamicMaterialApp>
     }
 
     // Use [chosenAccentColor] with material/cupertino theme
-    if (chosenAccentColor != null) {
-      return ExplicitlyThemedApp(
-        title: widget.title,
-        router: widget.router,
-        themeMode: themeMode,
-        theme: SaberTheme.createThemeFromSeed(
-          chosenAccentColor,
-          .light,
-          platform,
-        ),
-        darkTheme: SaberTheme.createThemeFromSeed(
-          chosenAccentColor,
-          .dark,
-          platform,
-        ),
-      );
-    }
-
-    // Try and use device's accent color, or fall back to defaultSwatch
-    return DynamicColorBuilder(
-      builder: (ColorScheme? lightColorScheme, ColorScheme? darkColorScheme) {
-        return ExplicitlyThemedApp(
-          title: widget.title,
-          router: widget.router,
-          themeMode: themeMode,
-          theme: (platform.isMaterialNative && lightColorScheme != null)
-              ? SaberTheme.createTheme(lightColorScheme, platform)
-              : SaberTheme.createThemeFromSeed(
-                  lightColorScheme?.primary ?? widget.defaultSwatch,
-                  .light,
-                  platform,
-                ),
-          darkTheme: (platform.isMaterialNative && darkColorScheme != null)
-              ? SaberTheme.createTheme(darkColorScheme, platform)
-              : SaberTheme.createThemeFromSeed(
-                  darkColorScheme?.primary ?? widget.defaultSwatch,
-                  .dark,
-                  platform,
-                ),
-        );
-      },
+    final accentColor = chosenAccentColor ?? widget.defaultSwatch;
+    return ExplicitlyThemedApp(
+      title: widget.title,
+      router: widget.router,
+      themeMode: themeMode,
+      theme: SaberTheme.createThemeFromSeed(accentColor, .light, platform),
+      darkTheme: SaberTheme.createThemeFromSeed(accentColor, .dark, platform),
     );
   }
 
@@ -219,13 +184,11 @@ class ExplicitlyThemedApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final highContrastTheme =
-        this.highContrastTheme ??
-        theme.copyWith(colorScheme: theme.colorScheme.withHighContrast());
+        this.highContrastTheme ?? SaberTheme.withHighContrast(theme);
+    final darkTheme = this.darkTheme;
     final highContrastDarkTheme =
         this.highContrastDarkTheme ??
-        darkTheme?.copyWith(
-          colorScheme: darkTheme?.colorScheme.withHighContrast(),
-        );
+        (darkTheme == null ? null : SaberTheme.withHighContrast(darkTheme));
 
     return MaterialApp.router(
       key: _materialAppKey,
@@ -263,15 +226,6 @@ class ExplicitlyThemedApp extends StatelessWidget {
       ]),
     );
   }
-}
-
-extension on ColorScheme {
-  ColorScheme withHighContrast() => ColorScheme.fromSeed(
-    brightness: brightness,
-    seedColor: primary,
-    surface: brightness == .light ? Colors.white : Colors.black,
-    contrastLevel: 1,
-  );
 }
 
 /// Merges multiple [TransitionBuilder]s into a single [TransitionBuilder].

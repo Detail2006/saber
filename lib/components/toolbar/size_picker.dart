@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/toolbar/toolbar_dock.dart';
 import 'package:saber/data/tools/pen.dart';
 import 'package:saber/i18n/strings.g.dart';
 
@@ -34,6 +35,7 @@ class _SizePickerState extends State<SizePicker> {
       mainAxisSize: .min,
       children: [
         Column(
+          mainAxisSize: .min,
           children: [
             Text(
               t.editor.penOptions.size,
@@ -46,15 +48,8 @@ class _SizePickerState extends State<SizePicker> {
             Text(_prettyNum(widget.pen.options.size)),
           ],
         ),
-        const SizedBox(width: 8),
-        Padding(
-          padding: const .symmetric(vertical: 8),
-          child: _SizeSlider(
-            pen: widget.pen,
-            axis: widget.axis,
-            setState: setState,
-          ),
-        ),
+        const SizedBox.square(dimension: 8),
+        _SizeSlider(pen: widget.pen, axis: widget.axis, setState: setState),
       ],
     );
   }
@@ -85,6 +80,7 @@ class _SizeSlider extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     return GestureDetector(
+      behavior: HitTestBehavior.opaque,
       onHorizontalDragStart: axis == .horizontal
           ? (details) =>
                 onDrag(details.localPosition.dx / SizePicker.largeLength)
@@ -103,15 +99,21 @@ class _SizeSlider extends StatelessWidget {
           : null,
       child: RotatedBox(
         quarterTurns: axis == .horizontal ? 0 : 1,
-        child: CustomPaint(
-          size: const Size(SizePicker.largeLength, SizePicker.smallLength),
-          painter: _SizeSliderPainter(
-            axis: axis,
-            minSize: pen.sizeMin,
-            maxSize: pen.sizeMax,
-            currentSize: pen.options.size,
-            trackColor: colorScheme.onSurface.withValues(alpha: 0.2),
-            thumbColor: colorScheme.primary,
+        child: Padding(
+          // Make the slider easier to grab than it looks
+          padding: const .symmetric(
+            vertical: (ToolbarDock.touchTarget - SizePicker.smallLength) / 2,
+          ),
+          child: CustomPaint(
+            size: const Size(SizePicker.largeLength, SizePicker.smallLength),
+            painter: _SizeSliderPainter(
+              axis: axis,
+              minSize: pen.sizeMin,
+              maxSize: pen.sizeMax,
+              currentSize: pen.options.size,
+              trackColor: colorScheme.onSurface.withValues(alpha: 0.2),
+              thumbColor: colorScheme.primary,
+            ),
           ),
         ),
       ),

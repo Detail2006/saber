@@ -2,6 +2,7 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/toolbar/size_picker.dart';
+import 'package:saber/components/toolbar/toolbar_dock.dart';
 import 'package:saber/data/extensions/axis_extensions.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/tools/highlighter.dart';
@@ -32,10 +33,14 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
 
     return Flex(
       direction: axis,
-      mainAxisAlignment: .center,
-      spacing: 8,
+      mainAxisSize: .min,
       children: [
-        SizePicker(axis: axis, pen: pen),
+        Padding(
+          padding: axis == .horizontal
+              ? const .symmetric(horizontal: 12)
+              : const .symmetric(vertical: 12),
+          child: SizePicker(axis: axis, pen: pen),
+        ),
 
         if (pen is! Highlighter && pen is! Pencil) ...[
           _PenSelector(
@@ -50,7 +55,7 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
               height: 32 / 508 * 374,
               theme: SvgTheme(
                 currentColor: Pen.currentPen.icon == Pen.fountainPenIcon
-                    ? ColorScheme.of(context).secondary
+                    ? ColorScheme.of(context).primary
                     : ColorScheme.of(context).onSurface,
               ),
             ),
@@ -67,7 +72,7 @@ class _PenModalState<T extends Pen> extends State<PenModal<T>> {
               height: 32 / 508 * 374,
               theme: SvgTheme(
                 currentColor: Pen.currentPen.icon == Pen.ballpointPenIcon
-                    ? ColorScheme.of(context).secondary
+                    ? ColorScheme.of(context).primary
                     : ColorScheme.of(context).onSurface,
               ),
             ),
@@ -99,12 +104,16 @@ class const _PenSelector({
       isSelected: isSelected,
       style: IconButton.styleFrom(
         foregroundColor: isSelected
-            ? ColorScheme.of(context).secondary
+            ? ColorScheme.of(context).primary
             : ColorScheme.of(context).onSurface,
         backgroundColor: isSelected
-            ? ColorScheme.of(context).secondary.withValues(alpha: 0.1)
+            ? ColorScheme.of(context).primary.withValues(alpha: 0.14)
             : Colors.transparent,
         shape: const CircleBorder(),
+        fixedSize: const Size.square(ToolbarDock.touchTarget),
+        padding: .zero,
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
       tooltip: tooltip,
       icon: icon,

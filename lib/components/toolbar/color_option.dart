@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/toolbar/toolbar_dock.dart';
 
 class ColorOption extends StatelessWidget {
   const new({
@@ -18,20 +19,20 @@ class ColorOption extends StatelessWidget {
   final String? tooltip;
   final Widget child;
 
-  static const double diameter = 25;
+  static const double diameter = 30;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = ColorScheme.of(context);
     return Tooltip(
       message: tooltip ?? '',
-      child: Padding(
-        padding: const .symmetric(horizontal: 4),
-        child: InkWell(
-          borderRadius: const .all(.circular(diameter / 2)),
-          onTap: enabled ? onTap : null,
-          onLongPress: enabled ? onLongPress : null,
-          onSecondaryTap: enabled ? onLongPress : null,
+      child: InkWell(
+        borderRadius: const .all(.circular(ToolbarDock.touchTarget / 2)),
+        onTap: enabled ? onTap : null,
+        onLongPress: enabled ? onLongPress : null,
+        onSecondaryTap: enabled ? onLongPress : null,
+        child: Padding(
+          padding: const .all((ToolbarDock.touchTarget - diameter) / 2),
           child: Container(
             width: diameter,
             height: diameter,

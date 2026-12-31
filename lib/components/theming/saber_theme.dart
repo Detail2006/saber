@@ -1,4 +1,5 @@
-import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show NoDefaultCupertinoThemeData;
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/data/constants.dart';
 import 'package:saber/data/prefs.dart';
@@ -6,79 +7,236 @@ import 'package:sbn/font_fallbacks.dart';
 import 'package:yaru/yaru.dart';
 
 abstract class SaberTheme {
+  /// The accent color that's used if the user hasn't chosen one.
+  static const defaultAccent = Color(0xFF3B82F6);
+
+  /// The background of the app and the workspace around the pages.
+  static const darkCanvas = Color(0xFF121316);
+  static const lightCanvas = Color(0xFFFAF9F6);
+
+  /// The thin borders used instead of shadows.
+  static const darkBorder = Color(0xFF2A2D34);
+  static const lightBorder = Color(0xFFE2E0D8);
+
   static ThemeData createTheme(
     ColorScheme colorScheme,
     TargetPlatform platform,
   ) {
-    colorScheme = _adjustColorScheme(colorScheme, platform);
+    colorScheme = _adjustColorScheme(colorScheme, colorScheme.primary);
 
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: colorScheme,
-      textTheme: _Components.textTheme(platform, colorScheme),
-      platform: platform,
-      progressIndicatorTheme: _Components.progressIndicatorTheme,
-      cardColor: colorScheme.surface,
-      cardTheme: _Components.cardTheme(colorScheme),
-      cupertinoOverrideTheme: _Components.cupertinoOverrideTheme,
-      appBarTheme: _Components.appBarTheme,
+    return _applyStudioLook(
+      ThemeData(
+        useMaterial3: true,
+        colorScheme: colorScheme,
+        textTheme: _Components.textTheme(platform, colorScheme),
+        platform: platform,
+        elevatedButtonTheme: ElevatedButtonThemeData(
+          style: ButtonStyle(
+            elevation: const WidgetStatePropertyAll(0),
+            side: WidgetStatePropertyAll(
+              BorderSide(color: colorScheme.outlineVariant),
+            ),
+          ),
+        ),
+      ),
+      colorScheme,
     );
   }
 
   static ThemeData createThemeFromSeed(
     Color seedColor,
     Brightness brightness,
-    TargetPlatform platform, {
-    @Deprecated(
-      'High contrast is not implemented here. '
-      'Use ColorScheme.withHighContrast() instead',
-    )
-    bool highContrast = false,
-  }) {
-    if (platform == .linux) {
-      return getThemeFromYaru(seedColor, brightness, platform, highContrast);
-    }
-
-    final ColorScheme colorScheme;
-    if (platform.isCupertino) {
-      final bg = brightness == .light
-          ? CupertinoColors.systemBackground.color
-          : CupertinoColors.systemBackground.darkColor;
-      colorScheme = ColorScheme.fromSeed(
-        brightness: brightness,
-        seedColor: seedColor,
-        surface: bg,
-        surfaceTint: bg,
-        dynamicSchemeVariant: .neutral,
-      );
-    } else {
-      colorScheme = ColorScheme.fromSeed(
-        brightness: brightness,
-        seedColor: seedColor,
-      );
-    }
-    return createTheme(colorScheme, platform);
-  }
-
-  /// Adjusts certain colors in the [ColorScheme].
-  static ColorScheme _adjustColorScheme(
-    ColorScheme colorScheme,
     TargetPlatform platform,
   ) {
+    if (platform == .linux) {
+      return getThemeFromYaru(seedColor, brightness, platform, false);
+    }
+
+    final colorScheme = ColorScheme.fromSeed(
+      brightness: brightness,
+      seedColor: seedColor,
+      dynamicSchemeVariant: platform.isCupertino ? .neutral : .tonalSpot,
+    );
+    return createTheme(
+      _withSharpAccent(colorScheme, seedColor),
+      platform,
+    );
+  }
+
+  /// Returns a version of [theme] with a pure black or white background
+  /// and stronger borders.
+  static ThemeData withHighContrast(ThemeData theme) {
+    final brightness = theme.colorScheme.brightness;
+    var colorScheme = ColorScheme.fromSeed(
+      brightness: brightness,
+      seedColor: theme.colorScheme.primary,
+      surface: brightness == .light ? Colors.white : Colors.black,
+      contrastLevel: 1,
+    );
+    colorScheme = colorScheme.copyWith(
+      outlineVariant: colorScheme.outline,
+      surfaceTint: Colors.transparent,
+    );
+    return _applyStudioLook(
+      theme.copyWith(
+        textTheme: theme.textTheme.apply(
+          bodyColor: colorScheme.onSurface,
+          displayColor: colorScheme.onSurface,
+        ),
+      ),
+      colorScheme,
+      borderWidth: kSaberBorderWidthAccessible,
+    );
+  }
+
+  /// Uses [accent] exactly as it is, unless it would be hard to see.
+  static ColorScheme _withSharpAccent(ColorScheme colorScheme, Color accent) {
+    final canvas = colorScheme.brightness == .light ? lightCanvas : darkCanvas;
+    if (_contrastBetween(accent, canvas) < 3) return colorScheme;
     return colorScheme.copyWith(
-      surface: platform.isCupertino
-          ? (colorScheme.brightness == .light
-                ? CupertinoColors.white
-                : CupertinoColors.darkBackgroundGray)
-          : null,
-      // Hack: Mimic Material 3 Expressive color schemes by making
-      // surfaceContainer much closer to surface.
-      // Remove this when Flutter supports M3E natively.
-      surfaceContainer: Color.lerp(
-        colorScheme.surface,
-        colorScheme.surfaceTint,
-        0.02,
-      )!,
+      primary: accent,
+      onPrimary: _contrastBetween(accent, Colors.white) >= 3
+          ? Colors.white
+          : Colors.black,
+    );
+  }
+
+  static double _contrastBetween(Color a, Color b) {
+    final luminanceA = a.computeLuminance() + 0.05;
+    final luminanceB = b.computeLuminance() + 0.05;
+    return luminanceA > luminanceB
+        ? luminanceA / luminanceB
+        : luminanceB / luminanceA;
+  }
+
+  /// Replaces the neutral colors in the [ColorScheme]
+  /// and sharpens its [accent].
+  static ColorScheme _adjustColorScheme(ColorScheme colorScheme, Color accent) {
+    colorScheme = _withSharpAccent(colorScheme, accent);
+    if (colorScheme.brightness == .light) {
+      return colorScheme.copyWith(
+        surface: lightCanvas,
+        surfaceDim: const Color(0xFFEAE7DF),
+        surfaceBright: Colors.white,
+        surfaceContainerLowest: Colors.white,
+        surfaceContainerLow: const Color(0xFFFDFCFA),
+        surfaceContainer: const Color(0xFFF5F3EE),
+        surfaceContainerHigh: const Color(0xFFF0EEE8),
+        surfaceContainerHighest: const Color(0xFFEAE7DF),
+        surfaceTint: Colors.transparent,
+        onSurface: const Color(0xFF1C1B19),
+        onSurfaceVariant: const Color(0xFF5C5A54),
+        outline: const Color(0xFF8C897F),
+        outlineVariant: lightBorder,
+      );
+    } else {
+      return colorScheme.copyWith(
+        surface: darkCanvas,
+        surfaceDim: darkCanvas,
+        surfaceBright: const Color(0xFF2A2D34),
+        surfaceContainerLowest: const Color(0xFF0E0F11),
+        surfaceContainerLow: const Color(0xFF17191D),
+        surfaceContainer: const Color(0xFF1A1C20),
+        surfaceContainerHigh: const Color(0xFF1F2126),
+        surfaceContainerHighest: const Color(0xFF26292F),
+        surfaceTint: Colors.transparent,
+        onSurface: const Color(0xFFE6E7EA),
+        onSurfaceVariant: const Color(0xFFA3A8B3),
+        outline: const Color(0xFF6B717D),
+        outlineVariant: darkBorder,
+      );
+    }
+  }
+
+  /// Applies [colorScheme] to [base], using thin borders instead of shadows.
+  static ThemeData _applyStudioLook(
+    ThemeData base,
+    ColorScheme colorScheme, {
+    double borderWidth = kSaberBorderWidthInaccessible,
+  }) {
+    final side = BorderSide(
+      color: colorScheme.outlineVariant,
+      width: borderWidth,
+    );
+    final menuStyle = MenuStyle(
+      backgroundColor: WidgetStatePropertyAll(colorScheme.surfaceContainerLow),
+      surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+      elevation: const WidgetStatePropertyAll(0),
+      side: WidgetStatePropertyAll(side),
+      shape: const WidgetStatePropertyAll(
+        RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(.circular(kSaberCardRadius)),
+        ),
+      ),
+    );
+    return base.copyWith(
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: colorScheme.surface,
+      canvasColor: colorScheme.surface,
+      cardColor: colorScheme.surface,
+      dividerColor: colorScheme.outlineVariant,
+      cupertinoOverrideTheme: _Components.cupertinoOverrideTheme,
+      progressIndicatorTheme: _Components.progressIndicatorTheme,
+      appBarTheme: AppBarTheme(
+        centerTitle: false,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        backgroundColor: colorScheme.surface,
+        surfaceTintColor: Colors.transparent,
+        shape: Border(bottom: side),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: colorScheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        shadowColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const .all(.circular(kSaberCardRadius)),
+          side: side,
+        ),
+      ),
+      dialogTheme: base.dialogTheme.copyWith(
+        elevation: 0,
+        backgroundColor: colorScheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const .all(.circular(16)),
+          side: side,
+        ),
+      ),
+      bottomSheetTheme: base.bottomSheetTheme.copyWith(
+        elevation: 0,
+        modalElevation: 0,
+        backgroundColor: colorScheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const BorderRadius.vertical(top: .circular(16)),
+          side: side,
+        ),
+      ),
+      popupMenuTheme: base.popupMenuTheme.copyWith(
+        elevation: 0,
+        color: colorScheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(
+          borderRadius: const .all(.circular(kSaberCardRadius)),
+          side: side,
+        ),
+      ),
+      menuTheme: MenuThemeData(style: menuStyle),
+      dropdownMenuTheme: base.dropdownMenuTheme.copyWith(menuStyle: menuStyle),
+      floatingActionButtonTheme: base.floatingActionButtonTheme.copyWith(
+        elevation: 0,
+        focusElevation: 0,
+        hoverElevation: 0,
+        disabledElevation: 0,
+        highlightElevation: 0,
+        shape: RoundedRectangleBorder(
+          borderRadius: const .all(.circular(16)),
+          side: side,
+        ),
+      ),
+      snackBarTheme: base.snackBarTheme.copyWith(elevation: 0),
     );
   }
 
@@ -104,49 +262,43 @@ abstract class SaberTheme {
             fontFamilyFallback: saberSansSerifFontFallbacks,
           );
     base = base.copyWith(visualDensity: .defaultDensityForPlatform(platform));
-    return getThemeFromYaruFixed(base, platform);
+    final theme = _fixYaruTheme(base, platform, primaryColor);
+    return highContrast ? withHighContrast(theme) : theme;
   }
 
-  static ThemeData getThemeFromYaruFixed(
+  static ThemeData _fixYaruTheme(
     ThemeData base,
     TargetPlatform platform,
+    Color accent,
   ) {
-    final textTheme = _Components.textTheme(platform, base.colorScheme);
+    final colorScheme = _adjustColorScheme(base.colorScheme, accent);
+    final textTheme = _Components.textTheme(platform, colorScheme);
     final fontFamily = textTheme.bodyMedium!.fontFamily;
     final fontFamilyFallback = textTheme.bodyMedium!.fontFamilyFallback;
-    final scaffoldBackgroundColor = base.colorScheme.isDark
-        ? const Color(0xFF232323)
-        : const Color(0xFFfafafa);
-    return base.copyWith(
-      platform: platform,
-      textTheme: textTheme,
-      progressIndicatorTheme: _Components.progressIndicatorTheme,
-      cardTheme: _Components.cardTheme(base.colorScheme),
-      cupertinoOverrideTheme: _Components.cupertinoOverrideTheme,
-      listTileTheme: base.listTileTheme.copyWith(
-        // Yaru forces list tiles to use Ubuntu font, fix that
-        titleTextStyle: base.listTileTheme.titleTextStyle?.copyWith(
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
+    return _applyStudioLook(
+      base.copyWith(
+        platform: platform,
+        textTheme: textTheme,
+        listTileTheme: base.listTileTheme.copyWith(
+          // Yaru forces list tiles to use Ubuntu font, fix that
+          titleTextStyle: base.listTileTheme.titleTextStyle?.copyWith(
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+          ),
+          subtitleTextStyle: base.listTileTheme.subtitleTextStyle?.copyWith(
+            fontFamily: fontFamily,
+            fontFamilyFallback: fontFamilyFallback,
+          ),
+          leadingAndTrailingTextStyle: base
+              .listTileTheme
+              .leadingAndTrailingTextStyle
+              ?.copyWith(
+                fontFamily: fontFamily,
+                fontFamilyFallback: fontFamilyFallback,
+              ),
         ),
-        subtitleTextStyle: base.listTileTheme.subtitleTextStyle?.copyWith(
-          fontFamily: fontFamily,
-          fontFamilyFallback: fontFamilyFallback,
-        ),
-        leadingAndTrailingTextStyle: base
-            .listTileTheme
-            .leadingAndTrailingTextStyle
-            ?.copyWith(
-              fontFamily: fontFamily,
-              fontFamilyFallback: fontFamilyFallback,
-            ),
       ),
-      scaffoldBackgroundColor: scaffoldBackgroundColor,
-      appBarTheme: _Components.appBarTheme.copyWith(
-        elevation: 0,
-        scrolledUnderElevation: 0,
-        backgroundColor: scaffoldBackgroundColor,
-      ),
+      colorScheme,
     );
   }
 }
@@ -180,29 +332,9 @@ abstract class _Components {
     stopIndicatorColor: Colors.transparent,
   );
 
-  static CardThemeData cardTheme(ColorScheme colorScheme) {
-    return CardThemeData(
-      elevation: 0,
-      color: colorScheme.surface,
-      surfaceTintColor: Colors.transparent,
-      shadowColor: Colors.transparent,
-      shape: RoundedRectangleBorder(
-        borderRadius: const .all(.circular(kSaberCardRadius)),
-        side: BorderSide(
-          color: colorScheme.onSurface.withValues(alpha: 0.12),
-          width: colorScheme.isHighContrast
-              ? kSaberBorderWidthAccessible
-              : kSaberBorderWidthInaccessible,
-        ),
-      ),
-    );
-  }
-
   static const cupertinoOverrideTheme = NoDefaultCupertinoThemeData(
     applyThemeToAll: true,
   );
-
-  static const appBarTheme = AppBarTheme(centerTitle: false);
 }
 
 extension SaberThemePlatform on TargetPlatform {

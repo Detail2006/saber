@@ -28,17 +28,20 @@ import 'package:saber/components/canvas/save_indicator.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
+import 'package:saber/components/theming/circuit_mode_placeholder.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/toolbar/editor_bottom_sheet.dart';
 import 'package:saber/components/toolbar/editor_page_manager.dart';
 import 'package:saber/components/toolbar/toolbar.dart';
+import 'package:saber/components/toolbar/toolbar_dock.dart';
 import 'package:saber/data/ai/lecture_recorder.dart';
 import 'package:saber/data/ai/note_organizer.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
 import 'package:saber/data/editor/page.dart';
+import 'package:saber/data/extensions/axis_extensions.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
@@ -138,10 +141,17 @@ class EditorState extends State<Editor> {
     getNotePath: () => coreInfo.filePath + Editor.extension,
   );
 
+  /// Whether Circuit Mode is covering the canvas.
+  var _isCircuitMode = false;
+
+  /// The latest netlist from Circuit Mode,
+  /// or null if the circuit hasn't changed since the note was opened.
+  Map<String, dynamic>? latestNetlist;
+
   /// The width available to the canvas, which is smaller than the screen
-  /// when a panel is open beside it.
+  /// when a panel or a vertical toolbar is beside it.
   double get _canvasWidth {
-    if (_isPanelOpen) {
+    if (_isPanelOpen || stows.editorToolbarAlignment.value.axis == .horizontal) {
       final width = _canvasGestureDetectorKey
           .currentState
           ?.containerBounds
@@ -340,9 +350,18 @@ class EditorState extends State<Editor> {
       KeyCode.shift,
       KeyCode.from(LogicalKeyboardKey.keyZ),
     ], inclusive: true);
-    Keybinder.bind(_ctrlZ!, undo);
-    Keybinder.bind(_ctrlY!, redo);
-    Keybinder.bind(_ctrlShiftZ!, redo);
+    // Circuit Mode covers the note, so don't change it behind the scenes
+    void undoIfVisible() {
+      if (!_isCircuitMode) undo();
+    }
+
+    void redoIfVisible() {
+      if (!_isCircuitMode) redo();
+    }
+
+    Keybinder.bind(_ctrlZ!, undoIfVisible);
+    Keybinder.bind(_ctrlY!, redoIfVisible);
+    Keybinder.bind(_ctrlShiftZ!, redoIfVisible);
   }
 
   void _removeKeybindings() {
@@ -1562,6 +1581,85 @@ class EditorState extends State<Editor> {
     }
   }
 
+  void _setCircuitMode(bool isCircuitMode) {
+    if (_isCircuitMode == isCircuitMode) return;
+    // Don't let the keyboard edit the text underneath
+    if (isCircuitMode) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _isCircuitMode = isCircuitMode);
+  }
+
+  /// Floats the [toolbar] over the [canvas] and the Circuit Mode overlay.
+  Widget _withToolbar({
+    required Widget canvas,
+    required Widget toolbar,
+    required bool isToolbarHidden,
+  }) {
+    final toolbarAlignment = stows.editorToolbarAlignment.value;
+    final alignment = switch (toolbarAlignment) {
+      .up => Alignment.topCenter,
+      .down => Alignment.bottomCenter,
+      .left => Alignment.centerLeft,
+      .right => Alignment.centerRight,
+    };
+
+    final extent = isToolbarHidden ? 0.0 : ToolbarDock.reservedExtent;
+    final toolbarInsets = switch (toolbarAlignment) {
+      .up => EdgeInsets.only(top: extent),
+      .down => EdgeInsets.only(bottom: extent),
+      .left => EdgeInsets.only(left: extent),
+      .right => EdgeInsets.only(right: extent),
+    };
+    // The bottom of a page can be scrolled above the toolbar,
+    // but its other edges can't be scrolled away from the screen's edges.
+    final canvasInsets = toolbarAlignment == .down
+        ? EdgeInsets.zero
+        : toolbarInsets;
+
+    final notePath = coreInfo.filePath.isEmpty
+        ? null
+        : coreInfo.filePath + Editor.extension;
+
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Padding(padding: canvasInsets, child: canvas),
+        ),
+        Positioned.fill(
+          child: Padding(
+            padding: toolbarInsets,
+            child: CircuitModeOverlay(
+              key: ValueKey(notePath),
+              isActive: _isCircuitMode,
+              notePath: notePath,
+              onNetlistChanged: (netlist) => latestNetlist = netlist,
+            ),
+          ),
+        ),
+        if (_isCircuitMode && extent > 0)
+          // Cover the rest of the canvas so it can't be drawn on
+          Positioned.fill(
+            child: Align(
+              alignment: alignment,
+              child: SizedBox(
+                width: toolbarAlignment.axis == .horizontal
+                    ? extent
+                    : double.infinity,
+                height: toolbarAlignment.axis == .vertical
+                    ? extent
+                    : double.infinity,
+                child: ColoredBox(
+                  color: Theme.of(context).scaffoldBackgroundColor,
+                ),
+              ),
+            ),
+          ),
+        Positioned.fill(
+          child: Align(alignment: alignment, child: toolbar),
+        ),
+      ],
+    );
+  }
+
   /// Places the open panel beside [canvas], or below it on narrow screens.
   Widget _withPanel(Widget canvas) {
     final notesPageIndex = _notesPageIndex;
@@ -1659,23 +1757,24 @@ class EditorState extends State<Editor> {
           : null,
     );
 
+    final isToolbarHidden =
+        DynamicMaterialApp.isFullscreen &&
+        !stows.editorToolbarShowInFullscreen.value;
     final Widget toolbar = Collapsible(
       axis: isToolbarVertical ? .horizontal : .vertical,
-      collapsed:
-          DynamicMaterialApp.isFullscreen &&
-          !stows.editorToolbarShowInFullscreen.value,
+      collapsed: isToolbarHidden,
       maintainState: true,
-      child: SafeArea(
-        bottom: stows.editorToolbarAlignment.value != .up,
-        child: Toolbar(
+      child: Toolbar(
           readOnly: coreInfo.readOnly,
           setTool: (tool) {
-            if (tool is Eraser && currentTool is Eraser) {
+            if (tool is Eraser && currentTool is Eraser && !_isCircuitMode) {
               // setTool(Eraser) is a special case to toggle the eraser on/off
               tool = _lastNonEraserTool;
             }
 
             currentTool = tool;
+            // Tools are used on the note, not the circuit
+            _isCircuitMode = false;
 
             if (tool is Highlighter) {
               Highlighter.currentHighlighter = tool;
@@ -1792,7 +1891,9 @@ class EditorState extends State<Editor> {
           quillFocus: quillFocus,
           textEditing: currentTool == Tool.textEditing,
           toggleTextEditing: () => setState(() {
-            if (currentTool == Tool.textEditing) {
+            final wasCircuitMode = _isCircuitMode;
+            _isCircuitMode = false;
+            if (currentTool == Tool.textEditing && !wasCircuitMode) {
               currentTool = Pen.currentPen;
               for (final page in coreInfo.pages) {
                 // unselect text, but maintain cursor position
@@ -1816,62 +1917,48 @@ class EditorState extends State<Editor> {
             lastSeenPointerCount = 0;
           },
           pickPhoto: _pickPhotos,
-          paste: paste,
+          paste: () {
+            if (!_isCircuitMode) paste();
+          },
           exportAsSba: exportAsSba,
           exportAsPdf: exportAsPdf,
           exportAsPng: exportAsPng,
-        ),
+          isCircuitMode: _isCircuitMode,
+          toggleCircuitMode: () => _setCircuitMode(!_isCircuitMode),
       ),
     );
 
-    final Widget body;
-    if (isToolbarVertical) {
-      final editorToolbarAlignment = stows.editorToolbarAlignment.value;
-      body = Row(
-        textDirection: editorToolbarAlignment == .left ? .ltr : .rtl,
-        children: [
-          toolbar,
-          Expanded(
-            child: Column(
-              children: [
-                Expanded(
-                  child: SafeArea(
-                    left: editorToolbarAlignment != .left,
-                    right: editorToolbarAlignment != .right,
-                    child: _withPanel(canvas),
-                  ),
-                ),
-                readonlyBanner,
-              ],
-            ),
-          ),
-        ],
-      );
-    } else {
-      final editorToolbarAlignment = stows.editorToolbarAlignment.value;
-      body = Column(
-        verticalDirection: editorToolbarAlignment == .up ? .up : .down,
+    final body = SafeArea(
+      child: Column(
+        verticalDirection: stows.editorToolbarAlignment.value == .up
+            ? .up
+            : .down,
         children: [
           Expanded(
-            child: SafeArea(
-              top: editorToolbarAlignment != .up,
-              bottom: editorToolbarAlignment != .down,
-              child: _withPanel(canvas),
+            child: _withPanel(
+              _withToolbar(
+                canvas: canvas,
+                toolbar: toolbar,
+                isToolbarHidden: isToolbarHidden,
+              ),
             ),
           ),
-          toolbar,
           readonlyBanner,
         ],
-      );
-    }
+      ),
+    );
 
     return ValueListenableBuilder(
       valueListenable: savingState,
       builder: (context, savingState, child) {
         // don't allow user to go back until saving is done
         return PopScope(
-          canPop: savingState == .saved,
+          canPop: savingState == .saved && !_isCircuitMode,
           onPopInvokedWithResult: (didPop, _) {
+            if (!didPop && _isCircuitMode) {
+              _setCircuitMode(false);
+              return;
+            }
             switch (savingState) {
               case .waitingToSave:
                 assert(!didPop);
@@ -1890,7 +1977,11 @@ class EditorState extends State<Editor> {
       child: Scaffold(
         appBar: DynamicMaterialApp.isFullscreen
             ? null
-            : AppBar(
+            : PreferredSize(
+                preferredSize: const Size.fromHeight(kToolbarHeight),
+                child: IconButtonTheme(
+                  data: _appBarButtonTheme(context),
+                  child: AppBar(
                 toolbarHeight: kToolbarHeight,
                 title: widget.customTitle != null
                     ? Text(widget.customTitle!)
@@ -1969,6 +2060,7 @@ class EditorState extends State<Editor> {
                       icon: Icons.more_vert,
                       cupertinoIcon: CupertinoIcons.ellipsis_vertical,
                     ),
+                    tooltip: MaterialLocalizations.of(context).showMenuTooltip,
                     onPressed: () {
                       showModalBottomSheet(
                         context: context,
@@ -1981,6 +2073,8 @@ class EditorState extends State<Editor> {
                     },
                   ),
                 ],
+                  ),
+                ),
               ),
         body: body,
         floatingActionButton:
@@ -1995,6 +2089,18 @@ class EditorState extends State<Editor> {
               )
             : null,
       ),
+    );
+  }
+
+  static IconButtonThemeData _appBarButtonTheme(BuildContext context) {
+    return IconButtonThemeData(
+      style: (IconButtonTheme.of(context).style ?? const ButtonStyle())
+          .copyWith(
+            minimumSize: const WidgetStatePropertyAll(
+              Size.square(ToolbarDock.touchTarget),
+            ),
+            visualDensity: VisualDensity.standard,
+          ),
     );
   }
 

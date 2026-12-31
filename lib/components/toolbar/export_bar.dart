@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/theming/adaptive_circular_progress_indicator.dart';
+import 'package:saber/components/toolbar/toolbar_dock.dart';
 import 'package:saber/i18n/strings.g.dart';
 
 class ExportBar extends StatefulWidget {
@@ -87,12 +88,25 @@ class _ExportBarState extends State<ExportBar> {
       ),
     ];
 
-    return Center(
+    return TextButtonTheme(
+      data: TextButtonThemeData(
+        style: (TextButtonTheme.of(context).style ?? const ButtonStyle())
+            .copyWith(
+              minimumSize: const WidgetStatePropertyAll(
+                Size.square(ToolbarDock.touchTarget),
+              ),
+              visualDensity: VisualDensity.standard,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+      ),
       child: Padding(
-        padding: const .all(8),
-        child: SingleChildScrollView(
-          scrollDirection: widget.axis,
-          child: Flex(direction: widget.axis, children: children),
+        padding: widget.axis == .horizontal
+            ? const .symmetric(horizontal: 8)
+            : const .symmetric(vertical: 8),
+        child: Flex(
+          direction: widget.axis,
+          mainAxisSize: .min,
+          children: children,
         ),
       ),
     );
