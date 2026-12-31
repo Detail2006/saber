@@ -736,11 +736,7 @@ class CircuitPainter extends CustomPainter {
       ..dispose();
     // Shows which point it names
     if (isEditing && isSelected)
-      _paintHandle(
-        canvas,
-        CircuitGeometry.toPage(label.position),
-        size: 6,
-      );
+      _paintHandle(canvas, CircuitGeometry.toPage(label.position), size: 6);
   }
 
   TextPainter _layoutText(String text, Color color) => TextPainter(
