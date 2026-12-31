@@ -62,7 +62,12 @@ class ToolbarIconButton extends StatelessWidget {
       minimumSize: const WidgetStatePropertyAll(size),
       // Yaru has a smaller maximum size
       maximumSize: const WidgetStatePropertyAll(Size.infinite),
-      fixedSize: label == null ? const WidgetStatePropertyAll(size) : null,
+      fixedSize: WidgetStatePropertyAll(
+        label == null
+            ? size
+            // As wide as the label needs
+            : const Size.fromHeight(ToolbarDock.touchTarget),
+      ),
       side: outlined && !selected
           ? WidgetStatePropertyAll(
               BorderSide(color: colorScheme.outlineVariant),
