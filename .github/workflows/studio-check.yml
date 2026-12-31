@@ -98,3 +98,48 @@ jobs:
         with:
           name: LectureNotes-studio
           path: build/app/outputs/flutter-apk/app-release.apk
+
+  # Run by putting [refresh] in a studio-circuit commit message: formats the
+  # changed Dart files and regenerates the out-of-date goldens.
+  refresh:
+    name: Format and update goldens
+    if: github.ref == 'refs/heads/studio-circuit' && contains(github.event.head_commit.message, '[refresh]')
+    runs-on: ubuntu-latest
+    container: ghcr.io/saber-notes/saber_test_env:latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - uses: adil192/setup-flutter-submodule@v3
+        with:
+          flutter-path: submodules/flutter
+
+      - run: flutter config --no-cli-animations
+      - run: flutter pub get
+      - run: dart run golden_screenshot:download_apple_fonts
+
+      - name: Format files changed on this branch
+        run: git diff --name-only --diff-filter=AM origin/night-1 -- '*.dart' | xargs dart format
+
+      - name: Update goldens
+        run: >
+          flutter test --no-pub --update-goldens
+          test/home_theme_test.dart test/login_golden_test.dart
+          test/glassy_container_test.dart test/screenshot_goldens_test.dart
+          test/theme_test.dart test/tmp_preview_test.dart
+        continue-on-error: true
+
+      - name: Commit the result
+        run: |
+          git config user.name "Claude"
+          git config user.email "noreply@anthropic.com"
+          git add lib test metadata
+          git diff --cached --stat
+          git commit -m "Format changed files and refresh goldens" || exit 0
+          git push origin HEAD:studio-circuit

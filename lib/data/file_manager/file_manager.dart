@@ -40,9 +40,10 @@ class FileManager {
 
   /// A regex that matches the file names/paths of asset files,
   /// including previews, typed page notes, transcripts, study notes,
-  /// flashcards, explanations and practice problems, e.g. `mynote.sbn2.1`.
+  /// flashcards, explanations, practice problems and circuits,
+  /// e.g. `mynote.sbn2.1`.
   static final assetFileRegex = RegExp(
-    r'\.sbn2?\.(?:[\dp]+|ai|speech|md|cards|explain|practice)$',
+    r'\.sbn2?\.(?:[\dp]+|ai|speech|md|cards|explain|practice|circuit)$',
   );
 
   /// The endings of the files that are kept next to a note, other than its
@@ -55,6 +56,7 @@ class FileManager {
     'cards',
     'explain',
     'practice',
+    'circuit',
   ];
 
   /// Forbidden names for files and directories (on any/all platforms).

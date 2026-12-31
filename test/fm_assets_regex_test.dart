@@ -43,5 +43,9 @@ void main() {
       expect(FileManager.assetFileRegex.hasMatch('name.sbn2.practice'), true);
       expect(FileManager.assetFileRegex.hasMatch('name.practice'), false);
     });
+    test('matches circuits', () {
+      expect(FileManager.assetFileRegex.hasMatch('name.sbn2.circuit'), true);
+      expect(FileManager.assetFileRegex.hasMatch('name.circuit'), false);
+    });
   });
 }
