@@ -303,7 +303,8 @@ void main() {
     test('drops bad problems if enough good ones remain', () async {
       final result = await PracticeProblems.check(
         getClient: fake(
-          (_, _) => _reply(_solved({1: '5', 2: '7', 3: '100', 4: 'UNSOLVABLE'})),
+          (_, _) =>
+              _reply(_solved({1: '5', 2: '7', 3: '100', 4: 'UNSOLVABLE'})),
         ),
         // The second solution has no answer to number 5
         practice: _set([
@@ -320,11 +321,7 @@ void main() {
     test('labels bad problems if too few good ones remain', () async {
       final result = await PracticeProblems.check(
         getClient: fake((_, _) => _reply(_solved({1: '5', 2: '100'}))),
-        practice: _set([
-          _problem(1, '5'),
-          _problem(2, '7'),
-          _problem(3, '9'),
-        ]),
+        practice: _set([_problem(1, '5'), _problem(2, '7'), _problem(3, '9')]),
       );
       expect(result.practice.problems.map((problem) => problem.check), [
         PracticeCheck.checked,

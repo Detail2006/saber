@@ -24,9 +24,7 @@ class ContinueCard extends StatelessWidget {
     final meta = NoteMeta.of(filePath);
     final invert =
         colorScheme.brightness == .dark && stows.editorAutoInvert.value;
-    final previewFile = FileManager.getFile(
-      '$filePath${Editor.extension}.p',
-    );
+    final previewFile = FileManager.getFile('$filePath${Editor.extension}.p');
     final hasPreview = previewFile.existsSync();
 
     return Card(

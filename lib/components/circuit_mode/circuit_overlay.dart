@@ -230,9 +230,8 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
             child: Text(
               hint,
               textAlign: .center,
-              style: TextTheme.of(
-                context,
-              ).bodySmall?.copyWith(color: colorScheme.onSurfaceVariant),
+              style: TextTheme.of(context).bodySmall
+                  ?.copyWith(color: colorScheme.onSurfaceVariant),
             ),
           ),
         ),

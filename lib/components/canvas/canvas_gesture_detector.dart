@@ -683,9 +683,8 @@ class _PagesBuilder extends StatelessWidget {
 
       page.isRendered = shouldRender;
       if (page.isBoard)
-        page.visibleRect = _roundOutwards(
-          boundingBox.translate(0, -topOfPage),
-        ).intersect(Offset.zero & page.size);
+        page.visibleRect = _roundOutwards(boundingBox.translate(0, -topOfPage))
+            .intersect(Offset.zero & page.size);
       children.add(
         shouldRender
             ? pageBuilder(context, pageIndex)

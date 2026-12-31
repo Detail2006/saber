@@ -11,17 +11,19 @@ import 'package:sbn/has_size.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  Stroke makeStroke(Offset start) => Stroke(
-    color: Colors.black,
-    pressureEnabled: false,
-    options: StrokeOptions(size: 5),
-    pageIndex: 0,
-    page: const HasSize(EditorPage.defaultSize),
-    toolId: .fountainPen,
-  )..points.addAll([
-    for (var i = 0; i < 20; ++i)
-      PointVector(start.dx + i * 10, start.dy + i * 5),
-  ]);
+  Stroke makeStroke(Offset start) =>
+      Stroke(
+          color: Colors.black,
+          pressureEnabled: false,
+          options: StrokeOptions(size: 5),
+          pageIndex: 0,
+          page: const HasSize(EditorPage.defaultSize),
+          toolId: .fountainPen,
+        )
+        ..points.addAll([
+          for (var i = 0; i < 20; ++i)
+            PointVector(start.dx + i * 10, start.dy + i * 5),
+        ]);
 
   test('an old whiteboard moves onto the board, page below page', () {
     final board = EditorPage.boardFrom([

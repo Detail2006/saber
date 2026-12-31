@@ -82,16 +82,16 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
   void _reveal() => setState(() => _showingAnswer = true);
 
   void _gotIt() => setState(() {
-        _queue.removeAt(0);
-        _showingAnswer = false;
-        ++_turn;
-      });
+    _queue.removeAt(0);
+    _showingAnswer = false;
+    ++_turn;
+  });
 
   void _again() => setState(() {
-        _queue.add(_queue.removeAt(0));
-        _showingAnswer = false;
-        ++_turn;
-      });
+    _queue.add(_queue.removeAt(0));
+    _showingAnswer = false;
+    ++_turn;
+  });
 
   void _restart() => _begin(_scope);
 
@@ -207,10 +207,7 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
           ),
           const SizedBox(width: 16),
           Expanded(
-            child: FilledButton(
-              onPressed: _gotIt,
-              child: const Text('Got it'),
-            ),
+            child: FilledButton(onPressed: _gotIt, child: const Text('Got it')),
           ),
         ],
       ),
@@ -218,18 +215,17 @@ class _FlashcardsScreenState extends State<FlashcardsScreen> {
   }
 
   Widget _label(BuildContext context, String text) => Text(
-        text,
-        style: TextTheme.of(context).labelLarge?.copyWith(
-          color: ColorScheme.of(context).primary,
-        ),
-      );
+    text,
+    style: TextTheme.of(context).labelLarge
+        ?.copyWith(color: ColorScheme.of(context).primary),
+  );
 
   Widget _markdown(String text, TextStyle? style) => GptMarkdown(
-        text,
-        style: style,
-        useDollarSignsForLatex: true,
-        isStreaming: false,
-        autolink: false,
-        html: false,
-      );
+    text,
+    style: style,
+    useDollarSignsForLatex: true,
+    isStreaming: false,
+    autolink: false,
+    html: false,
+  );
 }

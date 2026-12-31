@@ -36,7 +36,9 @@ abstract class CircuitGeometry {
       include(rect.inflate(24));
       // The label is next to it if it's vertical
       if (component.valueText.isNotEmpty)
-        include(Rect.fromLTRB(rect.left, rect.top, rect.right + 110, rect.bottom));
+        include(
+          Rect.fromLTRB(rect.left, rect.top, rect.right + 110, rect.bottom),
+        );
     }
     for (final route in layout.routes.values)
       for (final corner in route)
@@ -397,10 +399,7 @@ class CircuitPainter extends CustomPainter {
       canvas.drawCircle(
         CircuitGeometry.toPage(junction),
         4,
-        Paint()
-          ..color = highlightedPoints.contains(junction)
-              ? accent
-              : ink,
+        Paint()..color = highlightedPoints.contains(junction) ? accent : ink,
       );
   }
 

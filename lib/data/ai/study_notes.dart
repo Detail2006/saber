@@ -114,10 +114,7 @@ abstract class StudyNotes {
           ++done;
         }),
     ]);
-    return {
-      for (var i = 0; i < pageCount; ++i)
-        i: ?pages[i],
-    };
+    return {for (var i = 0; i < pageCount; ++i) i: ?pages[i]};
   }
 
   static final _marker = RegExp(

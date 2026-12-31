@@ -14,7 +14,10 @@ void main() {
   test('only loose notes are sorted', () {
     expect(NoteOrganizer.isLoose('/Note', 'Spring 2027'), true);
     expect(NoteOrganizer.isLoose('/Spring 2027/Note', 'Spring 2027'), true);
-    expect(NoteOrganizer.isLoose('/Spring 2027/ECEN/Note', 'Spring 2027'), false);
+    expect(
+      NoteOrganizer.isLoose('/Spring 2027/ECEN/Note', 'Spring 2027'),
+      false,
+    );
     expect(NoteOrganizer.isLoose('/Recipes/Note', 'Spring 2027'), false);
     expect(NoteOrganizer.isLoose('/Recipes/Note', ''), false);
   });

@@ -18,9 +18,8 @@ class SliverPageTitle extends StatelessWidget {
       shape: const Border(),
       title: Text(
         title,
-        style: TextTheme.of(
-          context,
-        ).headlineMedium?.copyWith(fontWeight: .w700),
+        style: TextTheme.of(context).headlineMedium
+            ?.copyWith(fontWeight: .w700),
       ),
       actions: [...actions, const SizedBox(width: 12)],
     );

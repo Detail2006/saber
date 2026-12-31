@@ -1,4 +1,5 @@
 import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:gpt_markdown/gpt_markdown.dart';
@@ -320,11 +321,9 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
     required List<Flashcard> noteCards,
   }) {
     final path = widget.getNotePath();
-    final title =
-        path.substring(path.lastIndexOf('/') + 1).replaceAll(
-              RegExp(r'\.sbn2?$'),
-              '',
-            );
+    final title = path
+        .substring(path.lastIndexOf('/') + 1)
+        .replaceAll(RegExp(r'\.sbn2?$'), '');
     unawaited(
       FlashcardsScreen.show(
         context,
@@ -466,9 +465,8 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
                       ),
                       IconButton(
                         icon: const Icon(Icons.close),
-                        tooltip: MaterialLocalizations.of(
-                          context,
-                        ).closeButtonTooltip,
+                        tooltip: MaterialLocalizations.of(context)
+                            .closeButtonTooltip,
                         onPressed: widget.onClose,
                       ),
                     ],

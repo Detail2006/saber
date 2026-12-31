@@ -190,10 +190,7 @@ class _ExplanationScreenState extends State<ExplanationScreen> {
   }
 
   List<Widget> _introduction(BuildContext context) => [
-    Text(
-      'What confused you?',
-      style: TextTheme.of(context).titleLarge,
-    ),
+    Text('What confused you?', style: TextTheme.of(context).titleLarge),
     const SizedBox(height: 8),
     const Text(
       'Ask about one part of the page, or leave the box empty to have the '
@@ -287,8 +284,7 @@ class _ExplanationScreenState extends State<ExplanationScreen> {
                 listenable: _question,
                 builder: (context, _) => FilledButton(
                   onPressed:
-                      isWaiting ||
-                          (!isFirst && _question.text.trim().isEmpty)
+                      isWaiting || (!isFirst && _question.text.trim().isEmpty)
                       ? null
                       : () => _ask(_question.text),
                   child: Text(isFirst ? 'Explain' : 'Ask'),
