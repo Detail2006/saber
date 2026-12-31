@@ -278,9 +278,7 @@ class CircuitDocument({
       for (final component in json['components'] as List)
         CircuitComponent.fromJson(component as Map<String, dynamic>),
     ];
-    final byId = {
-      for (final component in components) component.id: component,
-    };
+    final byId = {for (final component in components) component.id: component};
     if (byId.length != components.length)
       throw const FormatException('Two components have the same id');
 
@@ -296,10 +294,7 @@ class CircuitDocument({
       components: components,
       wires: [
         for (final wire in json['wires'] as List)
-          (
-            a: readTerminal((wire as Map)['a']),
-            b: readTerminal(wire['b']),
-          ),
+          (a: readTerminal((wire as Map)['a']), b: readTerminal(wire['b'])),
       ],
     );
   }

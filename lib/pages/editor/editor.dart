@@ -151,11 +151,10 @@ class EditorState extends State<Editor> {
   /// The width available to the canvas, which is smaller than the screen
   /// when a panel or a vertical toolbar is beside it.
   double get _canvasWidth {
-    if (_isPanelOpen || stows.editorToolbarAlignment.value.axis == .horizontal) {
-      final width = _canvasGestureDetectorKey
-          .currentState
-          ?.containerBounds
-          .maxWidth;
+    if (_isPanelOpen ||
+        stows.editorToolbarAlignment.value.axis == .horizontal) {
+      final width =
+          _canvasGestureDetectorKey.currentState?.containerBounds.maxWidth;
       if (width != null && width.isFinite) return width;
     }
     return MediaQuery.sizeOf(context).width;
@@ -1765,166 +1764,163 @@ class EditorState extends State<Editor> {
       collapsed: isToolbarHidden,
       maintainState: true,
       child: Toolbar(
-          readOnly: coreInfo.readOnly,
-          setTool: (tool) {
-            if (tool is Eraser && currentTool is Eraser && !_isCircuitMode) {
-              // setTool(Eraser) is a special case to toggle the eraser on/off
-              tool = _lastNonEraserTool;
+        readOnly: coreInfo.readOnly,
+        setTool: (tool) {
+          if (tool is Eraser && currentTool is Eraser && !_isCircuitMode) {
+            // setTool(Eraser) is a special case to toggle the eraser on/off
+            tool = _lastNonEraserTool;
+          }
+
+          currentTool = tool;
+          // Tools are used on the note, not the circuit
+          _isCircuitMode = false;
+
+          if (tool is Highlighter) {
+            Highlighter.currentHighlighter = tool;
+          } else if (tool is Pencil) {
+            Pencil.currentPencil = tool;
+          } else if (tool is Pen) {
+            Pen.currentPen = tool;
+          }
+
+          if (mounted) setState(() {});
+        },
+        currentTool: currentTool,
+        duplicateSelection: () {
+          final select = currentTool as Select;
+          if (!select.doneSelecting) return;
+
+          setState(() {
+            final page = coreInfo.pages[select.selectResult.pageIndex];
+            final strokes = select.selectResult.strokes;
+            final images = select.selectResult.images;
+
+            const duplicationFeedbackOffset = Offset(25, -25);
+
+            final duplicatedStrokes = strokes.map((stroke) {
+              return stroke.copy()..shift(duplicationFeedbackOffset);
+            }).toList();
+
+            final duplicatedImages = images.map((image) {
+              return image.copy()
+                ..id = coreInfo.nextImageId++
+                ..dstRect.shift(duplicationFeedbackOffset);
+            }).toList();
+
+            page.strokes.addAll(duplicatedStrokes);
+            page.images.addAll(duplicatedImages);
+
+            select.selectResult = select.selectResult.copyWith(
+              strokes: duplicatedStrokes,
+              images: duplicatedImages,
+              path: select.selectResult.path.shift(duplicationFeedbackOffset),
+            );
+
+            history.recordChange(
+              HistoricAdd(strokes: duplicatedStrokes, images: duplicatedImages),
+            );
+            autosaveAfterDelay();
+          });
+        },
+        deleteSelection: () {
+          final select = currentTool as Select;
+          if (!select.doneSelecting) {
+            return;
+          }
+
+          setState(() {
+            final page = coreInfo.pages[select.selectResult.pageIndex];
+            final strokes = select.selectResult.strokes;
+            final images = select.selectResult.images;
+
+            for (final stroke in strokes) {
+              page.strokes.remove(stroke);
+            }
+            for (final image in images) {
+              page.images.remove(image);
             }
 
-            currentTool = tool;
-            // Tools are used on the note, not the circuit
-            _isCircuitMode = false;
+            select.unselect();
 
-            if (tool is Highlighter) {
-              Highlighter.currentHighlighter = tool;
-            } else if (tool is Pencil) {
-              Pencil.currentPencil = tool;
-            } else if (tool is Pen) {
-              Pen.currentPen = tool;
-            }
+            history.recordChange(
+              HistoricDelete(strokes: strokes, images: images),
+            );
+            autosaveAfterDelay();
+          });
+        },
+        setColor: (color) {
+          setState(() {
+            stows.recentColors.save(color);
 
-            if (mounted) setState(() {});
-          },
-          currentTool: currentTool,
-          duplicateSelection: () {
-            final select = currentTool as Select;
-            if (!select.doneSelecting) return;
-
-            setState(() {
-              final page = coreInfo.pages[select.selectResult.pageIndex];
-              final strokes = select.selectResult.strokes;
-              final images = select.selectResult.images;
-
-              const duplicationFeedbackOffset = Offset(25, -25);
-
-              final duplicatedStrokes = strokes.map((stroke) {
-                return stroke.copy()..shift(duplicationFeedbackOffset);
-              }).toList();
-
-              final duplicatedImages = images.map((image) {
-                return image.copy()
-                  ..id = coreInfo.nextImageId++
-                  ..dstRect.shift(duplicationFeedbackOffset);
-              }).toList();
-
-              page.strokes.addAll(duplicatedStrokes);
-              page.images.addAll(duplicatedImages);
-
-              select.selectResult = select.selectResult.copyWith(
-                strokes: duplicatedStrokes,
-                images: duplicatedImages,
-                path: select.selectResult.path.shift(duplicationFeedbackOffset),
+            if (currentTool is Highlighter) {
+              (currentTool as Highlighter).color = color.withAlpha(
+                Highlighter.alpha,
               );
+            } else if (currentTool is Pen) {
+              (currentTool as Pen).color = color;
+            } else if (currentTool is Select) {
+              // Changes color of selected strokes
+              final select = currentTool as Select;
+              if (select.doneSelecting) {
+                final strokes = select.selectResult.strokes;
 
-              history.recordChange(
-                HistoricAdd(
-                  strokes: duplicatedStrokes,
-                  images: duplicatedImages,
-                ),
-              );
-              autosaveAfterDelay();
-            });
-          },
-          deleteSelection: () {
-            final select = currentTool as Select;
-            if (!select.doneSelecting) {
-              return;
-            }
-
-            setState(() {
-              final page = coreInfo.pages[select.selectResult.pageIndex];
-              final strokes = select.selectResult.strokes;
-              final images = select.selectResult.images;
-
-              for (final stroke in strokes) {
-                page.strokes.remove(stroke);
-              }
-              for (final image in images) {
-                page.images.remove(image);
-              }
-
-              select.unselect();
-
-              history.recordChange(
-                HistoricDelete(strokes: strokes, images: images),
-              );
-              autosaveAfterDelay();
-            });
-          },
-          setColor: (color) {
-            setState(() {
-              stows.recentColors.save(color);
-
-              if (currentTool is Highlighter) {
-                (currentTool as Highlighter).color = color.withAlpha(
-                  Highlighter.alpha,
-                );
-              } else if (currentTool is Pen) {
-                (currentTool as Pen).color = color;
-              } else if (currentTool is Select) {
-                // Changes color of selected strokes
-                final select = currentTool as Select;
-                if (select.doneSelecting) {
-                  final strokes = select.selectResult.strokes;
-
-                  final colorChanges = <Stroke, Change<Color>>{};
-                  for (final stroke in strokes) {
-                    colorChanges[stroke] = Change(
-                      previous: stroke.color,
-                      current: color,
-                    );
-                    stroke.color = color;
-                  }
-
-                  history.recordChange(
-                    HistoricColorChange(
-                      pageIndex: strokes.first.pageIndex,
-                      colorChanges: colorChanges,
-                    ),
+                final colorChanges = <Stroke, Change<Color>>{};
+                for (final stroke in strokes) {
+                  colorChanges[stroke] = Change(
+                    previous: stroke.color,
+                    current: color,
                   );
-                  autosaveAfterDelay();
+                  stroke.color = color;
                 }
-              }
-            });
-          },
-          quillFocus: quillFocus,
-          textEditing: currentTool == Tool.textEditing,
-          toggleTextEditing: () => setState(() {
-            final wasCircuitMode = _isCircuitMode;
-            _isCircuitMode = false;
-            if (currentTool == Tool.textEditing && !wasCircuitMode) {
-              currentTool = Pen.currentPen;
-              for (final page in coreInfo.pages) {
-                // unselect text, but maintain cursor position
-                page.quill.controller.moveCursorToPosition(
-                  page.quill.controller.selection.extentOffset,
+
+                history.recordChange(
+                  HistoricColorChange(
+                    pageIndex: strokes.first.pageIndex,
+                    colorChanges: colorChanges,
+                  ),
                 );
-                page.quill.focusNode.unfocus();
+                autosaveAfterDelay();
               }
-            } else {
-              currentTool = Tool.textEditing;
-              quillFocus.value = coreInfo.pages[currentPageIndex].quill
-                ..focusNode.requestFocus();
             }
-          }),
-          undo: undo,
-          isUndoPossible: history.canUndo,
-          redo: redo,
-          isRedoPossible: history.canRedo,
-          toggleFingerDrawing: () {
-            stows.editorFingerDrawing.value = !stows.editorFingerDrawing.value;
-            lastSeenPointerCount = 0;
-          },
-          pickPhoto: _pickPhotos,
-          paste: () {
-            if (!_isCircuitMode) paste();
-          },
-          exportAsSba: exportAsSba,
-          exportAsPdf: exportAsPdf,
-          exportAsPng: exportAsPng,
-          isCircuitMode: _isCircuitMode,
-          toggleCircuitMode: () => _setCircuitMode(!_isCircuitMode),
+          });
+        },
+        quillFocus: quillFocus,
+        textEditing: currentTool == Tool.textEditing,
+        toggleTextEditing: () => setState(() {
+          final wasCircuitMode = _isCircuitMode;
+          _isCircuitMode = false;
+          if (currentTool == Tool.textEditing && !wasCircuitMode) {
+            currentTool = Pen.currentPen;
+            for (final page in coreInfo.pages) {
+              // unselect text, but maintain cursor position
+              page.quill.controller.moveCursorToPosition(
+                page.quill.controller.selection.extentOffset,
+              );
+              page.quill.focusNode.unfocus();
+            }
+          } else {
+            currentTool = Tool.textEditing;
+            quillFocus.value = coreInfo.pages[currentPageIndex].quill
+              ..focusNode.requestFocus();
+          }
+        }),
+        undo: undo,
+        isUndoPossible: history.canUndo,
+        redo: redo,
+        isRedoPossible: history.canRedo,
+        toggleFingerDrawing: () {
+          stows.editorFingerDrawing.value = !stows.editorFingerDrawing.value;
+          lastSeenPointerCount = 0;
+        },
+        pickPhoto: _pickPhotos,
+        paste: () {
+          if (!_isCircuitMode) paste();
+        },
+        exportAsSba: exportAsSba,
+        exportAsPdf: exportAsPdf,
+        exportAsPng: exportAsPng,
+        isCircuitMode: _isCircuitMode,
+        toggleCircuitMode: () => _setCircuitMode(!_isCircuitMode),
       ),
     );
 
@@ -1982,97 +1978,100 @@ class EditorState extends State<Editor> {
                 child: IconButtonTheme(
                   data: _appBarButtonTheme(context),
                   child: AppBar(
-                toolbarHeight: kToolbarHeight,
-                title: widget.customTitle != null
-                    ? Text(widget.customTitle!)
-                    : Form(
-                        key: _filenameFormKey,
-                        autovalidateMode: AutovalidateMode.onUserInteraction,
-                        child: TextFormField(
-                          decoration: const InputDecoration(
-                            border: InputBorder.none,
+                    toolbarHeight: kToolbarHeight,
+                    title: widget.customTitle != null
+                        ? Text(widget.customTitle!)
+                        : Form(
+                            key: _filenameFormKey,
+                            autovalidateMode:
+                                AutovalidateMode.onUserInteraction,
+                            child: TextFormField(
+                              decoration: const InputDecoration(
+                                border: InputBorder.none,
+                              ),
+                              controller: filenameTextEditingController,
+                              onChanged: renameFile,
+                              autofocus: needsNaming,
+                              validator: _validateFilenameTextField,
+                            ),
                           ),
-                          controller: filenameTextEditingController,
-                          onChanged: renameFile,
-                          autofocus: needsNaming,
-                          validator: _validateFilenameTextField,
+                    leading: SaveIndicator(
+                      savingState: savingState,
+                      triggerSave: saveToFile,
+                    ),
+                    actions: [
+                      ListenableBuilder(
+                        listenable: _lectureRecorder,
+                        builder: (context, _) => IconButton(
+                          icon: const Icon(Icons.mic),
+                          color: _lectureRecorder.state == .idle
+                              ? null
+                              : colorScheme.error,
+                          tooltip: 'Record and catch up',
+                          onPressed: _toggleLecturePanel,
                         ),
                       ),
-                leading: SaveIndicator(
-                  savingState: savingState,
-                  triggerSave: saveToFile,
-                ),
-                actions: [
-                  ListenableBuilder(
-                    listenable: _lectureRecorder,
-                    builder: (context, _) => IconButton(
-                      icon: const Icon(Icons.mic),
-                      color: _lectureRecorder.state == .idle
-                          ? null
-                          : colorScheme.error,
-                      tooltip: 'Record and catch up',
-                      onPressed: _toggleLecturePanel,
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.auto_awesome),
-                    tooltip: 'Typed notes for this page',
-                    onPressed: _toggleNotesPanel,
-                  ),
-                  if (!_isWhiteboard)
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.insert_page_break,
-                      cupertinoIcon: CupertinoIcons.add,
-                    ),
-                    tooltip: t.editor.menu.insertPage,
-                    onPressed: () => setState(() {
-                      final currentPageIndex = this.currentPageIndex;
-                      insertPageAfter(currentPageIndex);
-                      CanvasGestureDetector.scrollToPage(
-                        pageIndex: currentPageIndex + 1,
-                        pages: coreInfo.pages,
-                        screenWidth: _canvasWidth,
-                        transformationController: _transformationController,
-                      );
-                    }),
-                  ),
-                  if (!_isWhiteboard)
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.grid_view,
-                      cupertinoIcon: CupertinoIcons.rectangle_grid_2x2,
-                    ),
-                    tooltip: t.editor.pages,
-                    onPressed: () {
-                      showDialog(
-                        context: context,
-                        builder: (context) => AdaptiveAlertDialog(
-                          title: Text(t.editor.pages),
-                          content: pageManager(context),
-                          actions: const [],
+                      IconButton(
+                        icon: const Icon(Icons.auto_awesome),
+                        tooltip: 'Typed notes for this page',
+                        onPressed: _toggleNotesPanel,
+                      ),
+                      if (!_isWhiteboard)
+                        IconButton(
+                          icon: const AdaptiveIcon(
+                            icon: Icons.insert_page_break,
+                            cupertinoIcon: CupertinoIcons.add,
+                          ),
+                          tooltip: t.editor.menu.insertPage,
+                          onPressed: () => setState(() {
+                            final currentPageIndex = this.currentPageIndex;
+                            insertPageAfter(currentPageIndex);
+                            CanvasGestureDetector.scrollToPage(
+                              pageIndex: currentPageIndex + 1,
+                              pages: coreInfo.pages,
+                              screenWidth: _canvasWidth,
+                              transformationController:
+                                  _transformationController,
+                            );
+                          }),
                         ),
-                      );
-                    },
-                  ),
-                  IconButton(
-                    icon: const AdaptiveIcon(
-                      icon: Icons.more_vert,
-                      cupertinoIcon: CupertinoIcons.ellipsis_vertical,
-                    ),
-                    tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-                    onPressed: () {
-                      showModalBottomSheet(
-                        context: context,
-                        builder: (context) => bottomSheet(context),
-                        isScrollControlled: true,
-                        showDragHandle: true,
-                        backgroundColor: colorScheme.surface,
-                        constraints: const BoxConstraints(maxWidth: 500),
-                      );
-                    },
-                  ),
-                ],
+                      if (!_isWhiteboard)
+                        IconButton(
+                          icon: const AdaptiveIcon(
+                            icon: Icons.grid_view,
+                            cupertinoIcon: CupertinoIcons.rectangle_grid_2x2,
+                          ),
+                          tooltip: t.editor.pages,
+                          onPressed: () {
+                            showDialog(
+                              context: context,
+                              builder: (context) => AdaptiveAlertDialog(
+                                title: Text(t.editor.pages),
+                                content: pageManager(context),
+                                actions: const [],
+                              ),
+                            );
+                          },
+                        ),
+                      IconButton(
+                        icon: const AdaptiveIcon(
+                          icon: Icons.more_vert,
+                          cupertinoIcon: CupertinoIcons.ellipsis_vertical,
+                        ),
+                        tooltip: MaterialLocalizations.of(context)
+                            .showMenuTooltip,
+                        onPressed: () {
+                          showModalBottomSheet(
+                            context: context,
+                            builder: (context) => bottomSheet(context),
+                            isScrollControlled: true,
+                            showDragHandle: true,
+                            backgroundColor: colorScheme.surface,
+                            constraints: const BoxConstraints(maxWidth: 500),
+                          );
+                        },
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -2214,20 +2213,22 @@ class EditorState extends State<Editor> {
         if (selectResult.pageIndex != pageIndex) return null;
         return selectResult;
       }(),
-      setAsBackground: page.isBoard ? null : (EditorImage image) {
-        if (page.backgroundImage != null) {
-          // restore previous background image as normal image
-          page.images.add(page.backgroundImage!);
-        }
-        page.images.remove(image);
-        page.backgroundImage = image;
+      setAsBackground: page.isBoard
+          ? null
+          : (EditorImage image) {
+              if (page.backgroundImage != null) {
+                // restore previous background image as normal image
+                page.images.add(page.backgroundImage!);
+              }
+              page.images.remove(image);
+              page.backgroundImage = image;
 
-        CanvasImage.activeListener
-            .notifyListenersPlease(); // un-select active image
+              CanvasImage.activeListener
+                  .notifyListenersPlease(); // un-select active image
 
-        autosaveAfterDelay();
-        setState(() {});
-      },
+              autosaveAfterDelay();
+              setState(() {});
+            },
       currentTool: currentTool,
       currentScale: _transformationController.value.approxScale,
     );

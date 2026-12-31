@@ -535,8 +535,9 @@ class _CircuitModeOverlayState extends State<CircuitModeOverlay> {
           TapGestureRecognizer:
               GestureRecognizerFactoryWithHandlers<TapGestureRecognizer>(
                 TapGestureRecognizer.new,
-                (recognizer) => recognizer.onTapUp = (details) =>
-                    _onTap(details.localPosition),
+                (recognizer) =>
+                    recognizer.onTapUp = (details) =>
+                        _onTap(details.localPosition),
               ),
           _ComponentDragRecognizer:
               GestureRecognizerFactoryWithHandlers<_ComponentDragRecognizer>(
@@ -659,7 +660,10 @@ class _CircuitModeOverlayState extends State<CircuitModeOverlay> {
         'Tap a part, then tap the grid'
       else ...[
         if (!_document.hasGround) 'No ground yet',
-        if (open == 1) '1 open terminal' else if (open > 1) '$open open terminals',
+        if (open == 1)
+          '1 open terminal'
+        else if (open > 1)
+          '$open open terminals',
       ],
     ];
     if (errors.isEmpty && hints.isEmpty) return const SizedBox.shrink();

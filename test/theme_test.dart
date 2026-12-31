@@ -70,68 +70,68 @@ void main() {
           testWidgets('${alignment.name} at $size on ${platform.name}', (
             tester,
           ) async {
-          tester.view.physicalSize = size;
-          tester.view.devicePixelRatio = 1;
-          addTearDown(tester.view.reset);
-          stows.editorToolbarAlignment.value = alignment;
-          stows.lastTool.value = .fountainPen;
-          addTearDown(() {
-            stows.editorToolbarAlignment.value =
-                stows.editorToolbarAlignment.defaultValue;
-            stows.lastTool.value = stows.lastTool.defaultValue;
-          });
+            tester.view.physicalSize = size;
+            tester.view.devicePixelRatio = 1;
+            addTearDown(tester.view.reset);
+            stows.editorToolbarAlignment.value = alignment;
+            stows.lastTool.value = .fountainPen;
+            addTearDown(() {
+              stows.editorToolbarAlignment.value =
+                  stows.editorToolbarAlignment.defaultValue;
+              stows.lastTool.value = stows.lastTool.defaultValue;
+            });
 
-          await tester.pumpWidget(
-            MaterialApp(
-              theme: SaberTheme.createThemeFromSeed(
-                SaberTheme.defaultAccent,
-                .dark,
-                platform,
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: SaberTheme.createThemeFromSeed(
+                  SaberTheme.defaultAccent,
+                  .dark,
+                  platform,
+                ),
+                home: Editor(path: '/dock-test'),
               ),
-              home: Editor(path: '/dock-test'),
-            ),
-          );
-          final state = tester.state<EditorState>(find.byType(Editor));
-          addTearDown(state.cancelAutosaveAndMarkSaved);
-          await tester.pump();
+            );
+            final state = tester.state<EditorState>(find.byType(Editor));
+            addTearDown(state.cancelAutosaveAndMarkSaved);
+            await tester.pump();
 
-          CircuitModeOverlay overlay() =>
-              tester.widget(find.byType(CircuitModeOverlay));
-          expect(overlay().isActive, isFalse);
+            CircuitModeOverlay overlay() =>
+                tester.widget(find.byType(CircuitModeOverlay));
+            expect(overlay().isActive, isFalse);
 
-          // Any overflow in the docks fails the test
-          final penButton = find.byTooltip(Pen.currentPen.name);
-          expect(tester.getSize(penButton).shortestSide, 44);
-          await tester.tap(penButton);
-          await tester.tap(find.byTooltip(t.editor.toolbar.toggleColors));
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          expect(find.byTooltip(t.editor.pens.ballpointPen), findsOneWidget);
+            // Any overflow in the docks fails the test
+            final penButton = find.byTooltip(Pen.currentPen.name);
+            expect(tester.getSize(penButton).shortestSide, 44);
+            await tester.tap(penButton);
+            await tester.tap(find.byTooltip(t.editor.toolbar.toggleColors));
+            await tester.pump();
+            await tester.pump(const Duration(seconds: 1));
+            expect(find.byTooltip(t.editor.pens.ballpointPen), findsOneWidget);
 
-          final circuitButton = find.byTooltip('Circuit Mode');
-          await tester.ensureVisible(circuitButton);
-          await tester.pump();
-          await tester.tap(circuitButton);
-          await tester.pump();
-          await tester.pump(const Duration(seconds: 1));
-          expect(overlay().isActive, isTrue);
-          expect(find.byTooltip(t.editor.pens.ballpointPen), findsNothing);
+            final circuitButton = find.byTooltip('Circuit Mode');
+            await tester.ensureVisible(circuitButton);
+            await tester.pump();
+            await tester.tap(circuitButton);
+            await tester.pump();
+            await tester.pump(const Duration(seconds: 1));
+            expect(overlay().isActive, isTrue);
+            expect(find.byTooltip(t.editor.pens.ballpointPen), findsNothing);
 
-          // The overlay shouldn't be covered by the main dock
-          final overlayRect = tester.getRect(find.byType(CircuitModeOverlay));
-          final dockRect = tester.getRect(
-            find.ancestor(
-              of: circuitButton,
-              matching: find.byType(ToolbarDock),
-            ),
-          );
-          expect(overlayRect.overlaps(dockRect), isFalse);
+            // The overlay shouldn't be covered by the main dock
+            final overlayRect = tester.getRect(find.byType(CircuitModeOverlay));
+            final dockRect = tester.getRect(
+              find.ancestor(
+                of: circuitButton,
+                matching: find.byType(ToolbarDock),
+              ),
+            );
+            expect(overlayRect.overlaps(dockRect), isFalse);
 
-          await tester.binding.handlePopRoute();
-          await tester.pump();
-          expect(overlay().isActive, isFalse);
-          expect(find.byType(Editor), findsOneWidget);
-        });
+            await tester.binding.handlePopRoute();
+            await tester.pump();
+            expect(overlay().isActive, isFalse);
+            expect(find.byType(Editor), findsOneWidget);
+          });
   });
 }
 

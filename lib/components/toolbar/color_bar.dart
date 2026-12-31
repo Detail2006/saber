@@ -271,11 +271,7 @@ class _ColorBarState extends State<ColorBar> {
         ),
     ];
 
-    return Flex(
-      direction: widget.axis,
-      mainAxisSize: .min,
-      children: children,
-    );
+    return Flex(direction: widget.axis, mainAxisSize: .min, children: children);
   }
 
   void openColorPicker(BuildContext context) async {

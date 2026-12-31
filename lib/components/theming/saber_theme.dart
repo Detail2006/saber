@@ -57,10 +57,7 @@ abstract class SaberTheme {
       seedColor: seedColor,
       dynamicSchemeVariant: platform.isCupertino ? .neutral : .tonalSpot,
     );
-    return createTheme(
-      _withSharpAccent(colorScheme, seedColor),
-      platform,
-    );
+    return createTheme(_withSharpAccent(colorScheme, seedColor), platform);
   }
 
   /// Returns a version of [theme] with a pure black or white background

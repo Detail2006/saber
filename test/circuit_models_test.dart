@@ -62,9 +62,10 @@ void main() {
     });
 
     test('terminals at the same place are connected', () {
-      final document = CircuitDocument()
-          .add(.resistor, (x: 0, y: 0))
-          .add(.resistor, (x: 4, y: 0));
+      final document = CircuitDocument().add(.resistor, (x: 0, y: 0)).add(
+        .resistor,
+        (x: 4, y: 0),
+      );
       expect(document.nodes, hasLength(3));
       expect(
         document.nodeNames[_terminal('R1', 1)],
@@ -242,10 +243,10 @@ void main() {
     });
 
     test('only comments on op-amps, probes and a missing ground', () {
-      final lines = _place([
-        .opAmp,
-        .probe,
-      ]).toSpiceNetlist().trim().split('\n');
+      final lines = _place([.opAmp, .probe])
+          .toSpiceNetlist()
+          .trim()
+          .split('\n');
       expect(lines.last, '.end');
       expect(lines.take(lines.length - 1), everyElement(startsWith('* ')));
       expect(lines.join(), contains('no ground'));

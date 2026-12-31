@@ -285,13 +285,22 @@ class _ToolbarState extends State<Toolbar> {
             child: switch (toolOptionsType) {
               .hide => const SizedBox.square(dimension: SizePicker.smallLength),
               .pen => subDock(
-                PenModal(getTool: () => Pen.currentPen, setTool: widget.setTool),
+                PenModal(
+                  getTool: () => Pen.currentPen,
+                  setTool: widget.setTool,
+                ),
               ),
               .highlighter => subDock(
-                PenModal(getTool: () => Highlighter.currentHighlighter, setTool: widget.setTool),
+                PenModal(
+                  getTool: () => Highlighter.currentHighlighter,
+                  setTool: widget.setTool,
+                ),
               ),
               .pencil => subDock(
-                PenModal(getTool: () => Pencil.currentPencil, setTool: widget.setTool),
+                PenModal(
+                  getTool: () => Pencil.currentPencil,
+                  setTool: widget.setTool,
+                ),
               ),
               .select => subDock(
                 SelectionBar(
@@ -395,199 +404,203 @@ class _ToolbarState extends State<Toolbar> {
             !isToolbarVertical &&
             constraints.maxWidth >= Toolbar._minExtentForLabels;
         final tools = <Widget>[
-            ToolbarIconButton(
-              tooltip: Pen.currentPen.name,
-              selected: !isCircuitMode && widget.currentTool == Pen.currentPen,
-              enabled: !widget.readOnly,
-              onPressed: () => _onPenPressed(Pen.currentPen, .pen),
-              child: UniIcon(Pen.currentPen.icon, size: 16),
-            ),
-            ToolbarIconButton(
-              tooltip: t.editor.pens.pencil,
-              selected: !isCircuitMode && widget.currentTool == Pencil.currentPencil,
-              enabled: !widget.readOnly,
-              onPressed: () => _onPenPressed(Pencil.currentPencil, .pencil),
-              child: const FaIcon(Pencil.pencilIcon, size: 16),
-            ),
-            ToolbarIconButton(
-              tooltip: t.editor.pens.highlighter,
-              selected: !isCircuitMode && widget.currentTool == Highlighter.currentHighlighter,
-              enabled: !widget.readOnly,
-              onPressed: () => _onPenPressed(Highlighter.currentHighlighter, .highlighter),
-              child: const FaIcon(Highlighter.highlighterIcon, size: 16),
-            ),
-            ValueListenableBuilder(
-              valueListenable: showColorOptions,
-              builder: (context, showColorOptions, child) {
-                return ToolbarIconButton(
-                  tooltip: t.editor.toolbar.toggleColors,
-                  selected: showColorOptions,
-                  enabled: canEdit,
-                  onPressed: toggleColorOptions,
-                      child: child!,
-                );
-              },
-              child: currentColor == null
-                  ? const Icon(Icons.palette)
-                  : Container(
-                      width: 18,
-                      height: 18,
-                      decoration: BoxDecoration(
-                        color: currentColor
-                            .withInversion(invert)
-                            .withValues(alpha: 1),
-                        shape: .circle,
-                        border: Border.all(
-                          color: colorScheme.outline,
-                          width: 1.5,
-                        ),
+          ToolbarIconButton(
+            tooltip: Pen.currentPen.name,
+            selected: !isCircuitMode && widget.currentTool == Pen.currentPen,
+            enabled: !widget.readOnly,
+            onPressed: () => _onPenPressed(Pen.currentPen, .pen),
+            child: UniIcon(Pen.currentPen.icon, size: 16),
+          ),
+          ToolbarIconButton(
+            tooltip: t.editor.pens.pencil,
+            selected:
+                !isCircuitMode && widget.currentTool == Pencil.currentPencil,
+            enabled: !widget.readOnly,
+            onPressed: () => _onPenPressed(Pencil.currentPencil, .pencil),
+            child: const FaIcon(Pencil.pencilIcon, size: 16),
+          ),
+          ToolbarIconButton(
+            tooltip: t.editor.pens.highlighter,
+            selected:
+                !isCircuitMode &&
+                widget.currentTool == Highlighter.currentHighlighter,
+            enabled: !widget.readOnly,
+            onPressed: () =>
+                _onPenPressed(Highlighter.currentHighlighter, .highlighter),
+            child: const FaIcon(Highlighter.highlighterIcon, size: 16),
+          ),
+          ValueListenableBuilder(
+            valueListenable: showColorOptions,
+            builder: (context, showColorOptions, child) {
+              return ToolbarIconButton(
+                tooltip: t.editor.toolbar.toggleColors,
+                selected: showColorOptions,
+                enabled: canEdit,
+                onPressed: toggleColorOptions,
+                child: child!,
+              );
+            },
+            child: currentColor == null
+                ? const Icon(Icons.palette)
+                : Container(
+                    width: 18,
+                    height: 18,
+                    decoration: BoxDecoration(
+                      color: currentColor
+                          .withInversion(invert)
+                          .withValues(alpha: 1),
+                      shape: .circle,
+                      border: Border.all(
+                        color: colorScheme.outline,
+                        width: 1.5,
                       ),
                     ),
+                  ),
+          ),
+          ToolbarIconButton(
+            tooltip: t.editor.toolbar.select,
+            selected: !isCircuitMode && widget.currentTool is Select,
+            enabled: !widget.readOnly,
+            onPressed: () {
+              toolOptionsType.value = .hide;
+              widget.setTool(Select.currentSelect);
+            },
+            child: Icon(
+              CupertinoIcons.lasso,
+              // Thicken the icon to match the others
+              shadows:
+                  !widget.readOnly &&
+                      (isCircuitMode || widget.currentTool is! Select)
+                  ? [
+                      BoxShadow(
+                        color: colorScheme.onSurface,
+                        blurRadius: 0.1,
+                        spreadRadius: 10,
+                        blurStyle: BlurStyle.solid,
+                      ),
+                    ]
+                  : null,
             ),
-            ToolbarIconButton(
-              tooltip: t.editor.toolbar.select,
-              selected: !isCircuitMode && widget.currentTool is Select,
-              enabled: !widget.readOnly,
-              onPressed: () {
-                toolOptionsType.value = .hide;
-                widget.setTool(Select.currentSelect);
-              },
-              child: Icon(
-                CupertinoIcons.lasso,
-                // Thicken the icon to match the others
-                shadows:
-                    !widget.readOnly &&
-                        (isCircuitMode || widget.currentTool is! Select)
-                    ? [
-                        BoxShadow(
-                          color: colorScheme.onSurface,
-                          blurRadius: 0.1,
-                          spreadRadius: 10,
-                          blurStyle: BlurStyle.solid,
-                        ),
-                      ]
-                    : null,
-              ),
+          ),
+          ToolbarIconButton(
+            tooltip: t.editor.pens.laserPointer,
+            selected:
+                !isCircuitMode &&
+                widget.currentTool == LaserPointer.currentLaserPointer,
+            enabled: true, // even in read-only mode
+            onPressed: () {
+              toolOptionsType.value = .hide;
+              widget.setTool(LaserPointer.currentLaserPointer);
+            },
+            child: const Icon(Symbols.stylus_laser_pointer),
+          ),
+          ToolbarIconButton(
+            tooltip: t.editor.toolbar.toggleEraser,
+            selected: !isCircuitMode && widget.currentTool is Eraser,
+            enabled: !widget.readOnly,
+            onPressed: toggleEraser,
+            child: const FaIcon(FontAwesomeIcons.eraser, size: 16),
+          ),
+          ToolbarIconButton(
+            tooltip: t.editor.toolbar.photo,
+            enabled: canEdit,
+            onPressed: widget.pickPhoto,
+            child: const AdaptiveIcon(
+              icon: Icons.photo,
+              cupertinoIcon: CupertinoIcons.photo,
             ),
-            ToolbarIconButton(
-              tooltip: t.editor.pens.laserPointer,
-              selected:
-                  !isCircuitMode &&
-                  widget.currentTool == LaserPointer.currentLaserPointer,
-              enabled: true, // even in read-only mode
-              onPressed: () {
-                toolOptionsType.value = .hide;
-                widget.setTool(LaserPointer.currentLaserPointer);
-              },
-              child: const Icon(Symbols.stylus_laser_pointer),
+          ),
+          ToolbarIconButton(
+            tooltip: t.editor.toolbar.text,
+            selected: !isCircuitMode && widget.textEditing,
+            enabled: !widget.readOnly,
+            onPressed: widget.toggleTextEditing,
+            child: const AdaptiveIcon(
+              icon: Icons.text_fields,
+              cupertinoIcon: CupertinoIcons.text_cursor,
             ),
-            ToolbarIconButton(
-              tooltip: t.editor.toolbar.toggleEraser,
-              selected: !isCircuitMode && widget.currentTool is Eraser,
-              enabled: !widget.readOnly,
-              onPressed: toggleEraser,
-              child: const FaIcon(FontAwesomeIcons.eraser, size: 16),
-            ),
-            ToolbarIconButton(
-              tooltip: t.editor.toolbar.photo,
-              enabled: canEdit,
-              onPressed: widget.pickPhoto,
-              child: const AdaptiveIcon(
-                icon: Icons.photo,
-                cupertinoIcon: CupertinoIcons.photo,
-              ),
-            ),
-            ToolbarIconButton(
-              tooltip: t.editor.toolbar.text,
-              selected: !isCircuitMode && widget.textEditing,
-              enabled: !widget.readOnly,
-              onPressed: widget.toggleTextEditing,
-              child: const AdaptiveIcon(
-                icon: Icons.text_fields,
-                cupertinoIcon: CupertinoIcons.text_cursor,
-              ),
-            ),
-            if (!stows.hideFingerDrawingToggle.value)
-              ValueListenableBuilder(
-                valueListenable: stows.editorFingerDrawing,
-                builder: (context, value, child) {
-                  return ToolbarIconButton(
-                    tooltip: t.editor.toolbar.toggleFingerDrawing,
-                    selected: value,
-                    enabled: !widget.readOnly,
-                    onPressed: widget.toggleFingerDrawing,
-                          child: const Icon(CupertinoIcons.hand_draw),
-                  );
-                },
-              ),
-            ToolbarIconButton(
-              tooltip: t.editor.toolbar.fullscreen,
-              selected: DynamicMaterialApp.isFullscreen,
-              enabled: !widget.readOnly,
-              onPressed: toggleFullscreen,
-              child: AdaptiveIcon(
-                icon: DynamicMaterialApp.isFullscreen
-                    ? Icons.fullscreen_exit
-                    : Icons.fullscreen,
-                cupertinoIcon: DynamicMaterialApp.isFullscreen
-                    ? CupertinoIcons.fullscreen_exit
-                    : CupertinoIcons.fullscreen,
-              ),
-            ),
+          ),
+          if (!stows.hideFingerDrawingToggle.value)
             ValueListenableBuilder(
-              valueListenable: showExportOptions,
-              builder: (context, showExportOptions, child) {
+              valueListenable: stows.editorFingerDrawing,
+              builder: (context, value, child) {
                 return ToolbarIconButton(
-                  tooltip: t.editor.toolbar.export,
-                  selected: showExportOptions,
+                  tooltip: t.editor.toolbar.toggleFingerDrawing,
+                  selected: value,
                   enabled: !widget.readOnly,
-                  onPressed: toggleExportBar,
-                      child: child!,
+                  onPressed: widget.toggleFingerDrawing,
+                  child: const Icon(CupertinoIcons.hand_draw),
                 );
               },
-              child: const AdaptiveIcon(
-                icon: Icons.share,
-                cupertinoIcon: CupertinoIcons.share,
-              ),
             ),
+          ToolbarIconButton(
+            tooltip: t.editor.toolbar.fullscreen,
+            selected: DynamicMaterialApp.isFullscreen,
+            enabled: !widget.readOnly,
+            onPressed: toggleFullscreen,
+            child: AdaptiveIcon(
+              icon: DynamicMaterialApp.isFullscreen
+                  ? Icons.fullscreen_exit
+                  : Icons.fullscreen,
+              cupertinoIcon: DynamicMaterialApp.isFullscreen
+                  ? CupertinoIcons.fullscreen_exit
+                  : CupertinoIcons.fullscreen,
+            ),
+          ),
+          ValueListenableBuilder(
+            valueListenable: showExportOptions,
+            builder: (context, showExportOptions, child) {
+              return ToolbarIconButton(
+                tooltip: t.editor.toolbar.export,
+                selected: showExportOptions,
+                enabled: !widget.readOnly,
+                onPressed: toggleExportBar,
+                child: child!,
+              );
+            },
+            child: const AdaptiveIcon(
+              icon: Icons.share,
+              cupertinoIcon: CupertinoIcons.share,
+            ),
+          ),
         ];
         // These stay in place while the tools scroll
         final pinned = <Widget>[
+          ToolbarDockSeparator(axis: axis),
+          ToolbarIconButton(
+            tooltip: t.editor.toolbar.undo,
+            enabled: canEdit && widget.isUndoPossible,
+            onPressed: widget.undo,
+            child: const AdaptiveIcon(
+              icon: Icons.undo,
+              cupertinoIcon: CupertinoIcons.arrow_uturn_left,
+            ),
+          ),
+          ToolbarIconButton(
+            tooltip: t.editor.toolbar.redo,
+            enabled: canEdit && widget.isRedoPossible,
+            onPressed: widget.redo,
+            child: const AdaptiveIcon(
+              icon: Icons.redo,
+              cupertinoIcon: CupertinoIcons.arrow_uturn_right,
+            ),
+          ),
+          if (widget.toggleCircuitMode != null) ...[
             ToolbarDockSeparator(axis: axis),
             ToolbarIconButton(
-              tooltip: t.editor.toolbar.undo,
-              enabled: canEdit && widget.isUndoPossible,
-              onPressed: widget.undo,
-                  child: const AdaptiveIcon(
-                icon: Icons.undo,
-                cupertinoIcon: CupertinoIcons.arrow_uturn_left,
+              tooltip: 'Circuit Mode',
+              label: showLabels ? 'Circuit' : null,
+              selected: isCircuitMode,
+              outlined: true,
+              // it should always be possible to leave
+              enabled: !widget.readOnly || isCircuitMode,
+              onPressed: _toggleCircuitMode,
+              child: const AdaptiveIcon(
+                icon: Icons.electrical_services,
+                cupertinoIcon: CupertinoIcons.bolt,
               ),
             ),
-            ToolbarIconButton(
-              tooltip: t.editor.toolbar.redo,
-              enabled: canEdit && widget.isRedoPossible,
-              onPressed: widget.redo,
-                  child: const AdaptiveIcon(
-                icon: Icons.redo,
-                cupertinoIcon: CupertinoIcons.arrow_uturn_right,
-              ),
-            ),
-            if (widget.toggleCircuitMode != null) ...[
-              ToolbarDockSeparator(axis: axis),
-              ToolbarIconButton(
-                tooltip: 'Circuit Mode',
-                label: showLabels ? 'Circuit' : null,
-                selected: isCircuitMode,
-                outlined: true,
-                // it should always be possible to leave
-                enabled: !widget.readOnly || isCircuitMode,
-                onPressed: _toggleCircuitMode,
-                child: const AdaptiveIcon(
-                  icon: Icons.electrical_services,
-                  cupertinoIcon: CupertinoIcons.bolt,
-                ),
-              ),
-            ],
+          ],
         ];
 
         final maxExtent = isToolbarVertical

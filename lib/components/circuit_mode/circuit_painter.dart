@@ -64,7 +64,9 @@ abstract class CircuitGeometry {
     var bounds = bodyOf(component);
     for (final terminal in component.type.terminals) {
       final point = toBoard(component.toGrid(terminal));
-      bounds = bounds.expandToInclude(Rect.fromCircle(center: point, radius: 0));
+      bounds = bounds.expandToInclude(
+        Rect.fromCircle(center: point, radius: 0),
+      );
     }
     return bounds;
   }
@@ -108,8 +110,7 @@ void _paintSymbol(Canvas canvas, CircuitComponentType type, Paint paint) {
       path
         ..moveTo(-40, 0)
         ..lineTo(-24, 0);
-      for (var i = 0; i < 6; ++i)
-        path.lineTo(-20 + i * 8, i.isEven ? -9 : 9);
+      for (var i = 0; i < 6; ++i) path.lineTo(-20 + i * 8, i.isEven ? -9 : 9);
       path
         ..lineTo(24, 0)
         ..lineTo(40, 0);
