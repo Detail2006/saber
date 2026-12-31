@@ -14,6 +14,7 @@ import 'package:saber/i18n/strings.g.dart';
 import 'package:saber/pages/editor/editor.dart';
 import 'package:saber/pages/home/home.dart';
 
+import 'utils/opamp_741.dart';
 import 'utils/test_mock_channel_handlers.dart';
 
 const _binder = '/Spring 2027';
@@ -150,6 +151,76 @@ void main() {
       );
       await _expectLooks(tester, name);
     });
+
+  for (final (name, brightness) in const [
+    ('circuit_741', Brightness.light),
+    ('circuit_741_dark', Brightness.dark),
+  ])
+    testGoldens(name, (tester) async {
+      await _show(
+        tester,
+        Editor(path: '/A 741 op-amp'),
+        const Size(1280, 800),
+        brightness,
+      );
+      final state = tester.state<EditorState>(find.byType(Editor));
+      addTearDown(state.cancelAutosaveAndMarkSaved);
+      await tester.pump(const Duration(seconds: 1));
+      final page = state.coreInfo.pages.first;
+      page.circuit = build741();
+      await tester.tap(find.byTooltip('Circuit Mode'));
+      await tester.pump(const Duration(seconds: 1));
+      await _expectLooks(tester, name);
+    });
+
+  testGoldens('circuit_diagonal', (tester) async {
+    await _show(
+      tester,
+      Editor(path: '/A bridge'),
+      const Size(1280, 800),
+      .light,
+    );
+    final state = tester.state<EditorState>(find.byType(Editor));
+    addTearDown(state.cancelAutosaveAndMarkSaved);
+    await tester.pump(const Duration(seconds: 1));
+    // A bridge rectifier, a bridge with a sensor, and every other part
+    const top = (x: 12, y: 3), left = (x: 6, y: 9), right = (x: 18, y: 9);
+    const bottom = (x: 12, y: 15);
+    var circuit = CircuitDocument()
+        .addBetween(.diode, left, top)
+        .addBetween(.diode, right, top)
+        .addBetween(.diode, bottom, left)
+        .addBetween(.diode, bottom, right)
+        .addWire([top, (x: 22, y: 3)])
+        .addWire([bottom, (x: 22, y: 15)])
+        .addBetween(.resistor, (x: 22, y: 3), (x: 22, y: 15))
+        .add(.ground, (x: 12, y: 16))
+        .addBetween(.resistor, (x: 34, y: 3), (x: 28, y: 9))
+        .addBetween(.resistor, (x: 34, y: 3), (x: 40, y: 9))
+        .addBetween(.capacitor, (x: 28, y: 9), (x: 34, y: 15))
+        .addBetween(.inductor, (x: 40, y: 9), (x: 34, y: 15))
+        .addBetween(.dependentVoltage, (x: 28, y: 9), (x: 40, y: 9))
+        .addWire([(x: 34, y: 3), (x: 45, y: 8)])
+        .addWire([(x: 34, y: 15), (x: 45, y: 8)]);
+    for (final (i, type) in const <CircuitComponentType>[
+      .dcSource, .acSource, .currentSource, .dependentCurrent, .zener, .led, //
+      .nmos, .pmos, .npn, .pnp,
+    ].indexed)
+      circuit = circuit.add(type, (x: 4 + i * 5, y: 23));
+    circuit = circuit
+        .add(.port, (x: 4, y: 29))
+        .add(.probe, (x: 9, y: 29))
+        .add(.opAmp, (x: 16, y: 29))
+        .add(.positiveSupply, (x: 24, y: 29))
+        .add(.negativeSupply, (x: 30, y: 29));
+    circuit = circuit.update(
+      circuit.componentById('G1')!.copyWith(note: 'gm·vπ'),
+    );
+    state.coreInfo.pages.first.circuit = circuit;
+    await tester.tap(find.byTooltip('Circuit Mode'));
+    await tester.pump(const Duration(seconds: 1));
+    await _expectLooks(tester, 'circuit_diagonal');
+  });
 }
 
 Future<void> _show(

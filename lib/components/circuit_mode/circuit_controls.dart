@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/circuit_mode/circuit_editor.dart';
 import 'package:saber/components/circuit_mode/circuit_models.dart';
 import 'package:saber/components/circuit_mode/circuit_painter.dart';
 
@@ -74,12 +75,13 @@ class CircuitIconButton extends StatelessWidget {
   }
 }
 
-/// The bar at the bottom with the parts and the actions.
+/// The bar at the bottom with the tools, the parts and the actions.
 class CircuitDock extends StatelessWidget {
   const new({
     super.key,
-    required this.armed,
-    required this.onArm,
+    required this.editor,
+    required this.scale,
+    required this.onScale,
     required this.onCopySpice,
     required this.onDone,
   });
@@ -88,26 +90,101 @@ class CircuitDock extends StatelessWidget {
   static const height = 56.0 + margin * 2;
   static const margin = 12.0;
 
-  /// The part that the next tap on a page places.
-  final CircuitComponentType? armed;
-  final ValueChanged<CircuitComponentType> onArm;
+  final CircuitEditor editor;
+
+  /// How big the circuit on this page is.
+  final double scale;
+  final ValueChanged<double> onScale;
   final VoidCallback onCopySpice, onDone;
+
+  static const _sizes = [
+    (label: 'Normal', scale: 1.0),
+    (label: 'Small', scale: 0.75),
+    (label: 'Tiny, for big schematics', scale: 0.5),
+  ];
+
+  static const List<({String label, List<CircuitComponentType> types})>
+  _groups = [
+    (
+      label: 'Sources',
+      types: [
+        .dcSource,
+        .acSource,
+        .currentSource,
+        .dependentVoltage,
+        .dependentCurrent,
+      ],
+    ),
+    (label: 'Diodes', types: [.diode, .zener, .led]),
+    (label: 'Transistors', types: [.npn, .pnp, .nmos, .pmos]),
+    (
+      label: 'Ground and supplies',
+      types: [.ground, .positiveSupply, .negativeSupply],
+    ),
+    (label: 'Inputs, outputs and probes', types: [.port, .probe]),
+  ];
 
   @override
   Widget build(BuildContext context) {
-    const divider = SizedBox(height: 32, child: VerticalDivider(width: 17));
+    const divider = SizedBox(height: 32, child: VerticalDivider(width: 13));
+
+    Widget partButton(CircuitComponentType type) => CircuitIconButton(
+      tooltip: type.label,
+      icon: CircuitSymbolIcon(type),
+      isSelected: type == editor.armed,
+      onPressed: () => editor.arm(type),
+    );
+    Widget groupButton(({String label, List<CircuitComponentType> types}) group) {
+      final armed = editor.armed;
+      return _GroupButton(
+        label: group.label,
+        types: group.types,
+        armed: group.types.contains(armed) ? armed : null,
+        onArm: editor.arm,
+      );
+    }
+
+    final [sources, diodes, transistors, supplies, ends] = _groups;
     return CircuitPill(
       child: Row(
         mainAxisSize: .min,
         children: [
-          for (final type in CircuitComponentType.values)
+          for (final tool in CircuitTool.values)
             CircuitIconButton(
-              tooltip: type.label,
-              icon: CircuitSymbolIcon(type),
-              isSelected: type == armed,
-              onPressed: () => onArm(type),
+              tooltip: tool.title,
+              icon: switch (tool) {
+                .select => const Icon(Icons.highlight_alt),
+                .wire => const _WireIcon(isDiagonal: false),
+                .diagonalWire => const _WireIcon(isDiagonal: true),
+                .label => const Icon(Icons.new_label_outlined),
+              },
+              isSelected: tool == editor.tool,
+              onPressed: () => editor.chooseTool(tool),
             ),
           divider,
+          partButton(.resistor),
+          partButton(.capacitor),
+          partButton(.inductor),
+          groupButton(sources),
+          groupButton(diodes),
+          groupButton(transistors),
+          partButton(.opAmp),
+          groupButton(supplies),
+          groupButton(ends),
+          divider,
+          PopupMenuButton<double>(
+            tooltip: 'Circuit size',
+            initialValue: scale,
+            onSelected: onScale,
+            itemBuilder: (context) => [
+              for (final (:label, :scale) in _sizes)
+                PopupMenuItem(value: scale, child: Text(label)),
+            ],
+            child: const SizedBox.square(
+              dimension: 48,
+              child: Icon(Icons.photo_size_select_small),
+            ),
+          ),
           CircuitIconButton(
             tooltip: 'Copy SPICE netlist',
             icon: const Icon(Icons.copy),
@@ -124,21 +201,133 @@ class CircuitDock extends StatelessWidget {
   }
 }
 
+/// A menu of parts that are alike.
+class _GroupButton extends StatelessWidget {
+  const new({
+    required this.label,
+    required this.types,
+    required this.armed,
+    required this.onArm,
+  });
+
+  final String label;
+  final List<CircuitComponentType> types;
+
+  /// The part from this group that the next tap places.
+  final CircuitComponentType? armed;
+  final ValueChanged<CircuitComponentType> onArm;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.of(context);
+    final color = armed == null
+        ? colorScheme.onSurfaceVariant
+        : colorScheme.onPrimary;
+    return PopupMenuButton<CircuitComponentType>(
+      tooltip: label,
+      onSelected: onArm,
+      itemBuilder: (context) => [
+        for (final type in types)
+          PopupMenuItem(
+            value: type,
+            child: Row(
+              children: [
+                CircuitSymbolIcon(type),
+                const SizedBox(width: 12),
+                Text(type.label),
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        height: 40,
+        margin: const .symmetric(vertical: 4),
+        padding: const .only(left: 8),
+        decoration: BoxDecoration(
+          color: armed == null ? null : colorScheme.primary,
+          borderRadius: .circular(20),
+        ),
+        child: IconTheme.merge(
+          data: IconThemeData(color: color),
+          child: Row(
+            children: [
+              CircuitSymbolIcon(armed ?? types.first),
+              const Icon(Icons.arrow_drop_down, size: 20),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WireIcon extends StatelessWidget {
+  const new({required this.isDiagonal});
+
+  final bool isDiagonal;
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(28),
+    painter: _WireIconPainter(
+      isDiagonal: isDiagonal,
+      color: IconTheme.of(context).color ?? ColorScheme.of(context).onSurface,
+    ),
+  );
+}
+
+class _WireIconPainter extends CustomPainter {
+  const new({required this.isDiagonal, required this.color});
+
+  final bool isDiagonal;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final start = size.bottomLeft(const Offset(5, -5));
+    final end = size.topRight(const Offset(-5, 5));
+    canvas
+      ..drawPath(
+        Path()..addPolygon([
+          start,
+          if (!isDiagonal) Offset(start.dx, end.dy),
+          end,
+        ], false),
+        Paint()
+          ..color = color
+          ..style = .stroke
+          ..strokeJoin = .round
+          ..strokeWidth = 1.5,
+      )
+      ..drawCircle(start, 3, Paint()..color = color)
+      ..drawCircle(end, 3, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_WireIconPainter oldDelegate) =>
+      isDiagonal != oldDelegate.isDiagonal || color != oldDelegate.color;
+}
+
 /// Edits one component.
 class CircuitComponentPopover extends StatelessWidget {
   const new({
     super.key,
     required this.component,
     required this.onChanged,
-    required this.onRotate,
+    required this.onRename,
+    required this.onDuplicate,
     required this.onDelete,
   });
 
   final CircuitComponent component;
 
-  /// Called with the changed component, and what was changed.
-  final void Function(CircuitComponent component, String field) onChanged;
-  final VoidCallback onRotate, onDelete;
+  /// Called with the changed component, and what's being typed if it can be
+  /// changed again by the next letter.
+  final void Function(CircuitComponent component, [String? field]) onChanged;
+
+  /// Returns whether the name can be used.
+  final bool Function(String name) onRename;
+  final VoidCallback onDuplicate, onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -147,10 +336,18 @@ class CircuitComponentPopover extends StatelessWidget {
       child: Row(
         mainAxisSize: .min,
         children: [
-          Padding(
-            padding: const .symmetric(horizontal: 8),
-            child: Text(component.id, style: TextTheme.of(context).labelLarge),
-          ),
+          if (type.showsId)
+            _TextField(
+              label: 'Name',
+              text: component.id,
+              width: 64,
+              onChanged: onRename,
+            )
+          else
+            Padding(
+              padding: const .symmetric(horizontal: 8),
+              child: Text(type.label, style: TextTheme.of(context).labelLarge),
+            ),
           if (component.value case final value?) ...[
             _NumberField(
               label: 'Value of ${component.id}',
@@ -185,10 +382,56 @@ class CircuitComponentPopover extends StatelessWidget {
               ),
             ),
           ],
+          if (type != .ground)
+            _TextField(
+              label: type == .port ? 'Name of the node' : 'Text',
+              hint: type == .port ? 'Name' : 'Text',
+              text: component.note,
+              width: 88,
+              onChanged: (text) {
+                onChanged(component.copyWith(note: text), 'note');
+                return true;
+              },
+            ),
           CircuitIconButton(
             tooltip: 'Rotate',
             icon: const Icon(Icons.rotate_90_degrees_cw_outlined),
-            onPressed: onRotate,
+            onPressed: () => onChanged(component.rotated()),
+          ),
+          if (type.isStraight)
+            CircuitIconButton(
+              tooltip: 'Tilt by 45°',
+              icon: const Icon(Icons.north_east),
+              onPressed: () => onChanged(component.tilted()),
+            ),
+          if (type.terminals.length > 1)
+            CircuitIconButton(
+              tooltip: type.isStraight
+                  ? 'Move the text to the other side'
+                  : 'Mirror',
+              icon: Icon(type.isStraight ? Icons.swap_vert : Icons.flip),
+              onPressed: () => onChanged(
+                component.copyWith(isMirrored: !component.isMirrored),
+              ),
+            ),
+          if (type != .ground)
+            CircuitIconButton(
+              tooltip: component.isLabelHidden
+                  ? 'Show the text'
+                  : 'Hide the text',
+              icon: Icon(
+                component.isLabelHidden
+                    ? Icons.visibility_off_outlined
+                    : Icons.visibility_outlined,
+              ),
+              onPressed: () => onChanged(
+                component.copyWith(isLabelHidden: !component.isLabelHidden),
+              ),
+            ),
+          CircuitIconButton(
+            tooltip: 'Duplicate',
+            icon: const Icon(Icons.library_add_outlined),
+            onPressed: onDuplicate,
           ),
           CircuitIconButton(
             tooltip: 'Delete ${component.id}',
@@ -201,12 +444,19 @@ class CircuitComponentPopover extends StatelessWidget {
   }
 }
 
-/// Shows the name of a node, for the wire that was tapped.
-class CircuitNodePopover extends StatelessWidget {
-  const new({super.key, required this.name, required this.onDeleteWire});
+/// For a wire or a few things that are selected.
+class CircuitSelectionPopover extends StatelessWidget {
+  const new({
+    super.key,
+    required this.title,
+    required this.deleteTooltip,
+    required this.onDelete,
+    this.onDuplicate,
+  });
 
-  final String name;
-  final VoidCallback onDeleteWire;
+  final String title, deleteTooltip;
+  final VoidCallback onDelete;
+  final VoidCallback? onDuplicate;
 
   @override
   Widget build(BuildContext context) {
@@ -216,14 +466,133 @@ class CircuitNodePopover extends StatelessWidget {
         children: [
           Padding(
             padding: const .symmetric(horizontal: 8),
-            child: Text(name, style: TextTheme.of(context).labelLarge),
+            child: Text(title, style: TextTheme.of(context).labelLarge),
           ),
+          if (onDuplicate != null)
+            CircuitIconButton(
+              tooltip: 'Duplicate',
+              icon: const Icon(Icons.library_add_outlined),
+              onPressed: onDuplicate,
+            ),
           CircuitIconButton(
-            tooltip: 'Delete wire',
+            tooltip: deleteTooltip,
             icon: const Icon(Icons.delete_outline),
-            onPressed: onDeleteWire,
+            onPressed: onDelete,
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Edits the text of a label.
+class CircuitLabelPopover extends StatelessWidget {
+  const new({
+    super.key,
+    required this.label,
+    required this.onChanged,
+    required this.onDelete,
+  });
+
+  final CircuitLabel label;
+  final ValueChanged<String> onChanged;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    return CircuitPill(
+      child: Row(
+        mainAxisSize: .min,
+        children: [
+          _TextField(
+            label: 'Text of the label',
+            text: label.text,
+            width: 160,
+            onChanged: (text) {
+              // It couldn't be seen or tapped without any text
+              if (text.trim().isEmpty) return false;
+              onChanged(text);
+              return true;
+            },
+          ),
+          CircuitIconButton(
+            tooltip: 'Delete label',
+            icon: const Icon(Icons.delete_outline),
+            onPressed: onDelete,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A field that reports its text while it's being typed.
+class _TextField extends StatefulWidget {
+  const new({
+    required this.label,
+    required this.text,
+    required this.width,
+    required this.onChanged,
+    this.hint,
+  });
+
+  final String label, text;
+  final String? hint;
+  final double width;
+
+  /// Returns whether the text can be used.
+  final bool Function(String text) onChanged;
+
+  @override
+  State<_TextField> createState() => _TextFieldState();
+}
+
+class _TextFieldState extends State<_TextField> {
+  late final _controller = TextEditingController(text: widget.text);
+  var _isValid = true;
+
+  @override
+  void didUpdateWidget(_TextField oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // The text can also change from outside, e.g. when it's undone
+    if (widget.text != oldWidget.text && widget.text != _controller.text) {
+      _controller.text = widget.text;
+      _isValid = true;
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String text) {
+    final isValid = text == widget.text || widget.onChanged(text);
+    if (mounted && isValid != _isValid) setState(() => _isValid = isValid);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      label: widget.label,
+      child: SizedBox(
+        width: widget.width,
+        height: 48,
+        child: TextField(
+          controller: _controller,
+          onChanged: _onChanged,
+          textAlign: .center,
+          textAlignVertical: .center,
+          style: TextTheme.of(context).bodyLarge?.copyWith(
+            color: _isValid ? null : ColorScheme.of(context).error,
+          ),
+          decoration: InputDecoration(
+            isDense: true,
+            hintText: widget.hint,
+            contentPadding: const .symmetric(horizontal: 4, vertical: 12),
+          ),
+        ),
       ),
     );
   }

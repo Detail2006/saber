@@ -16,10 +16,40 @@ typedef OnCircuitEdit = void Function(
   String? mergeKey,
 });
 
+/// What touches do in Circuit Mode, other than placing a part.
+enum CircuitTool({
+  required final String title,
+  required final String hint,
+}) {
+  select(
+    title: 'Select an area',
+    hint: 'Drag around parts to select them together',
+  ),
+
+  /// Wires with square corners.
+  wire(
+    title: 'Wire',
+    hint: 'Drag to draw a wire, or tap from point to point',
+  ),
+
+  /// Wires at any angle.
+  diagonalWire(
+    title: 'Diagonal wire',
+    hint: 'Drag to draw a straight line at any angle, or tap from point to point',
+  ),
+  label(
+    title: 'Label',
+    hint: 'Tap a wire to name its node, or tap anywhere to write',
+  ),
+}
+
 /// What's selected and being dragged while circuits are edited on the pages.
 ///
 /// The circuits themselves are in [EditorPage.circuit], so that they're saved,
 /// moved and undone with the rest of the page.
+///
+/// Places on a page are divided by its [CircuitDocument.scale] here, so that
+/// they match [CircuitGeometry].
 class CircuitEditor extends ChangeNotifier {
   new({required this.onEdit});
 
@@ -39,30 +69,35 @@ class CircuitEditor extends ChangeNotifier {
   CircuitComponentType? get armed => _armed;
   CircuitComponentType? _armed;
 
-  /// The terminal that a new wire starts from.
-  CircuitTerminal? get wireStart => _wireFrom ?? _wireStart;
-  CircuitTerminal? _wireStart;
+  CircuitTool? get tool => _tool;
+  CircuitTool? _tool;
 
-  /// Where the wire that's being dragged ends, on the page.
-  Offset? get wireEnd => _wireEnd;
-  Offset? _wireEnd;
+  /// Where a new wire starts.
+  GridPoint? get wireStart => _wireStart;
+  GridPoint? _wireStart;
 
-  String? get selectedComponent => _selectedComponent;
-  String? _selectedComponent;
+  /// The new wire that's being dragged.
+  List<GridPoint>? get pendingWire => _pendingWire;
+  List<GridPoint>? _pendingWire;
 
-  CircuitWire? get selectedWire => _selectedWire;
-  CircuitWire? _selectedWire;
+  /// The box that's being dragged around things to select them.
+  Rect? get selectionArea => _selectionArea;
+  Rect? _selectionArea;
 
-  /// The circuit while a component is being dragged.
+  /// The ids of the parts, wires and labels that are selected.
+  Set<String> get selection => _selection;
+  Set<String> _selection = const {};
+
+  /// The circuit while something is being dragged.
   CircuitDocument? _preview;
-  CircuitLayout? _previewLayout;
 
-  /// The component or the terminal that's being dragged.
-  String? _dragged;
-  CircuitTerminal? _wireFrom;
-  var _dragScale = 1.0;
-  var _isDragging = false;
-  bool get isDragging => _isDragging;
+  /// What the drag does. It's called with where the pointer is.
+  void Function(Offset point)? _onDrag;
+
+  /// Where the wire that's being dragged starts.
+  GridPoint? _dragStart;
+  bool? _isHorizontalFirst;
+  bool get isDragging => _onDrag != null;
 
   /// The pointers that are down, and the first of them.
   final _pointers = <int>{};
@@ -74,23 +109,31 @@ class CircuitEditor extends ChangeNotifier {
   CircuitDocument circuitOf(EditorPage page) =>
       page == _page ? _preview ?? page.circuit : page.circuit;
 
-  CircuitLayout layoutOf(EditorPage page) =>
-      page == _page ? _previewLayout ?? page.circuitLayout : page.circuitLayout;
-
-  /// The node of the wire that's selected.
-  CircuitNode? get selectedNode {
-    final page = _page, wire = _selectedWire;
-    if (page == null || wire == null) return null;
-    for (final node in page.circuit.nodes)
-      if (node.terminals.contains(wire.a)) return node;
-    return null;
-  }
+  /// The part, wire or label that's selected, if it's the only one.
+  CircuitComponent? get selectedComponent => _selection.length == 1
+      ? _page?.circuit.componentById(_selection.single)
+      : null;
+  CircuitWire? get selectedWire => _selection.length == 1
+      ? _page?.circuit.wireById(_selection.single)
+      : null;
+  CircuitLabel? get selectedLabel => _selection.length == 1
+      ? _page?.circuit.labelById(_selection.single)
+      : null;
 
   /// Chooses the part to place next, or none if it's already chosen.
   void arm(CircuitComponentType type) {
     final wasArmed = _armed == type;
     _clearSelection();
+    _tool = null;
     if (!wasArmed) _armed = type;
+    notifyListeners();
+  }
+
+  /// Chooses a tool, or none if it's already chosen.
+  void chooseTool(CircuitTool tool) {
+    final wasChosen = _tool == tool;
+    _clearSelection();
+    _tool = wasChosen ? null : tool;
     notifyListeners();
   }
 
@@ -98,6 +141,7 @@ class CircuitEditor extends ChangeNotifier {
   void reset() {
     _clearSelection();
     _clearDrag();
+    _tool = null;
     _pointers.clear();
     _down = null;
     notifyListeners();
@@ -105,13 +149,8 @@ class CircuitEditor extends ChangeNotifier {
 
   /// Call this when circuits have changed, e.g. after an undo.
   void onCircuitsChanged() {
-    final circuit = _page?.circuit;
-    if (circuit?.componentById(_selectedComponent) == null)
-      _selectedComponent = null;
-    if (!(circuit?.wires.contains(_selectedWire) ?? false))
-      _selectedWire = null;
-    if (!(circuit?.terminalPoints.containsKey(_wireStart) ?? false))
-      _wireStart = null;
+    _selection = _selection.intersection(_page?.circuit.ids ?? const {});
+    _wireStart = null;
     notifyListeners();
   }
 
@@ -121,38 +160,92 @@ class CircuitEditor extends ChangeNotifier {
     onEdit(page, page.circuit.update(changed), mergeKey: mergeKey);
   }
 
-  void rotateSelected() {
-    final component = _page?.circuit.componentById(_selectedComponent);
-    if (component == null) return;
-    changeComponent(
-      component.copyWith(quarterTurns: component.quarterTurns + 1),
+  /// Returns whether the name could be used.
+  bool renameSelected(String name, {String? mergeKey}) {
+    final page = _page, component = selectedComponent;
+    if (page == null || component == null) return false;
+    final renamed = page.circuit.rename(component.id, name);
+    if (renamed == null) return false;
+    _selection = {name};
+    onEdit(page, renamed, mergeKey: mergeKey);
+    return true;
+  }
+
+  void changeSelectedLabel(String text) {
+    final page = _page, label = selectedLabel;
+    if (page == null || label == null) return;
+    onEdit(
+      page,
+      page.circuit.setLabel(label.id, text),
+      mergeKey: 'text of ${label.id}',
     );
   }
 
+  void rotateSelected() {
+    if (selectedComponent case final component?)
+      changeComponent(component.rotated());
+  }
+
   void deleteSelected() {
-    final page = _page, id = _selectedComponent, wire = _selectedWire;
-    if (page == null) return;
-    if (id != null) {
-      onEdit(page, page.circuit.remove(id));
-    } else if (wire != null) {
-      onEdit(page, page.circuit.disconnect(wire));
+    final page = _page;
+    if (page == null || _selection.isEmpty) return;
+    final ids = _selection;
+    _clearSelection();
+    onEdit(page, page.circuit.remove(ids));
+    notifyListeners();
+  }
+
+  /// Copies what's selected, and selects the copies.
+  void duplicateSelected() {
+    final page = _page;
+    if (page == null || _selection.isEmpty) return;
+    final (circuit, copies) = page.circuit.duplicate(
+      _selection,
+      _keepOnPage(page, _selection, (x: 3, y: 3)),
+    );
+    _selection = copies;
+    onEdit(page, circuit);
+    notifyListeners();
+  }
+
+  /// Changes how big the circuit is, without moving its top left corner much.
+  void resize(EditorPage page, double scale) {
+    final circuit = page.circuit;
+    if (circuit.scale == scale) return;
+    final bounds = CircuitGeometry.boundsOfCircuit(circuit);
+    var resized = circuit.copyWith(scale: scale);
+    if (bounds != null) {
+      // Moves it back onto the page if it doesn't fit there
+      final size = bounds.size * (scale / circuit.scale);
+      final corner = page.isBoard
+          ? bounds.topLeft
+          : Offset(
+              max(0, min(bounds.left, page.size.width - size.width)),
+              max(0, min(bounds.top, page.size.height - size.height)),
+            );
+      final after = CircuitGeometry.boundsOfCircuit(resized)!;
+      resized = resized.shift(
+        CircuitGeometry.toGrid((corner - after.topLeft) / scale),
+      );
     }
+    _page = page;
+    onEdit(page, resized);
+    notifyListeners();
   }
 
   void _clearSelection() {
     _armed = null;
     _wireStart = null;
-    _selectedComponent = null;
-    _selectedWire = null;
+    _selection = const {};
   }
 
   void _clearDrag() {
-    _isDragging = false;
-    _dragged = null;
-    _wireFrom = null;
-    _wireEnd = null;
+    _onDrag = null;
+    _dragStart = null;
+    _isHorizontalFirst = null;
+    _pendingWire = null;
+    _selectionArea = null;
     _preview = null;
-    _previewLayout = null;
   }
 
   // Taps are found here instead of with a gesture recognizer, since the canvas
@@ -167,14 +260,20 @@ class CircuitEditor extends ChangeNotifier {
   ) {
     _canBeTap = _pointers.isEmpty && event.buttons == kPrimaryButton;
     _pointers.add(event.pointer);
-    if (_pointers.length == 1) _down = (page: page, point: point, scale: scale);
+    if (_pointers.length > 1) return;
+    final circuitScale = page.circuit.scale;
+    _down = (
+      page: page,
+      point: point / circuitScale,
+      scale: scale * circuitScale,
+    );
   }
 
   void onPointerMove(PointerMoveEvent event, Offset point) {
     final down = _down;
     if (down == null || !_canBeTap) return;
-    if ((point - down.point).distance * down.scale > _tapSlop)
-      _canBeTap = false;
+    final distance = (point / down.page.circuit.scale - down.point).distance;
+    if (distance * down.scale > _tapSlop) _canBeTap = false;
   }
 
   void onPointerUp(PointerUpEvent event) {
@@ -191,7 +290,7 @@ class CircuitEditor extends ChangeNotifier {
     _pointers.remove(event.pointer);
     _canBeTap = false;
     if (_pointers.isEmpty) _down = null;
-    if (_isDragging) {
+    if (isDragging) {
       _clearDrag();
       notifyListeners();
     }
@@ -202,132 +301,325 @@ class CircuitEditor extends ChangeNotifier {
   bool startDrag() {
     final down = _down;
     if (down == null || _pointers.length != 1) return false;
-    final hit = _hitTest(down.page, down.point, down.scale);
-    if (hit.component == null && hit.terminal == null) return false;
-
-    if (down.page != _page) _clearSelection();
+    final onDrag = _dragFor(down.page, down.point, down.scale);
+    if (onDrag == null) return false;
+    if (down.page != _page) {
+      _selection = const {};
+      _wireStart = null;
+    }
     _page = down.page;
-    _isDragging = true;
-    _dragScale = down.scale;
-    _dragged = hit.component?.id;
-    _wireFrom = hit.component == null ? hit.terminal : null;
+    _onDrag = onDrag;
     return true;
+  }
+
+  void Function(Offset point)? _dragFor(
+    EditorPage page,
+    Offset start,
+    double scale,
+  ) {
+    final circuit = page.circuit;
+    GridPoint offsetTo(Offset point) => CircuitGeometry.toGrid(point - start);
+
+    if (_armed case final armed?)
+      return (point) => _dragNewPart(page, armed, start, point);
+    switch (_tool) {
+      case .select:
+        return (point) => _selectionArea = Rect.fromPoints(start, point);
+      case .wire || .diagonalWire:
+        _dragStart = _snap(page, start, scale);
+        return (point) => _dragWire(page, point, scale);
+      case .label:
+        return null;
+      case null:
+        break;
+    }
+
+    if (page == _page) {
+      if (selectedWire case final wire?) {
+        for (final (i, corner) in wire.points.indexed) {
+          final place = CircuitGeometry.toPage(corner);
+          if ((start - place).distance > _touchRadius / scale) continue;
+          return (point) => _preview = circuit.moveCorner(
+            wire.id,
+            i,
+            _snap(page, point, scale, except: wire.id),
+          );
+        }
+        final line = CircuitGeometry.closestLine(start, wire);
+        if (line.distance <= _touchRadius / scale)
+          return (point) => _preview = circuit.moveLine(
+            wire.id,
+            line.index,
+            offsetTo(point),
+          );
+      }
+    }
+
+    final hit = _hitTest(page, start, scale);
+    if (page == _page && _selection.length > 1 && _selection.contains(hit.id)) {
+      final ids = _selection;
+      return (point) => _preview = circuit.move(
+        ids,
+        _keepOnPage(page, ids, offsetTo(point)),
+      );
+    }
+    if (hit.component?.id ?? hit.label?.id case final id?)
+      return (point) {
+        _clearSelection();
+        _preview = circuit.move({
+          id,
+        }, _keepOnPage(page, {id}, offsetTo(point)));
+      };
+    if (hit.terminal case final terminal?) {
+      _dragStart = circuit.terminalPoints[terminal];
+      return (point) => _dragWire(page, point, scale);
+    }
+    return null;
   }
 
   /// [point] is on [page].
   void updateDrag(Offset point) {
     final page = _page, down = _down;
-    if (page == null || down == null || !_isDragging || _canBeTap) return;
-
-    if (_wireFrom != null) {
-      _clearSelection();
-      _wireEnd = point;
-      notifyListeners();
-      return;
-    }
-
-    final component = page.circuit.componentById(_dragged);
-    if (component == null) return;
-    final offset = (point - down.point) / CircuitGeometry.gridSize;
-    final position = CircuitGeometry.clamp((
-      x: component.position.x + offset.dx.round(),
-      y: component.position.y + offset.dy.round(),
-    ), page.size);
-    if (circuitOf(page).componentById(_dragged)?.position == position) return;
-
-    _clearSelection();
-    final preview = page.circuit.update(component.copyWith(position: position));
-    // The other wires stay where they are until the end
-    _previewLayout = CircuitLayout.route(
-      preview,
-      keep: {
-        for (final MapEntry(key: wire, value: route) in layoutOf(
-          page,
-        ).routes.entries)
-          if (wire.a.component != component.id &&
-              wire.b.component != component.id)
-            wire: route,
-      },
-    );
-    _preview = preview;
+    if (page == null || down == null || !isDragging || _canBeTap) return;
+    _onDrag!(point / page.circuit.scale);
     notifyListeners();
   }
 
   void endDrag() {
-    final page = _page, preview = _preview;
-    final wireFrom = _wireFrom, wireEnd = _wireEnd;
-    final id = _dragged;
-    final scale = _dragScale;
+    final page = _page;
+    final preview = _preview, wire = _pendingWire, area = _selectionArea;
     _clearDrag();
     if (page == null) return;
 
     if (preview != null) {
-      final hasMoved =
-          preview.componentById(id)?.position !=
-          page.circuit.componentById(id)?.position;
-      if (hasMoved) onEdit(page, preview);
-    } else if (wireFrom != null && wireEnd != null) {
-      final hit = _hitTest(page, wireEnd, scale);
-      final target =
-          _terminalAt(page, wireEnd, scale)?.$1 ??
-          (hit.wire == null ? null : _closestEnd(page, hit.wire!, wireEnd));
-      if (target != null) onEdit(page, page.circuit.connect(wireFrom, target));
+      if (_armed != null) {
+        // So that its value can be typed straight away
+        _clearSelection();
+        _selection = {preview.components.last.id};
+      }
+      onEdit(page, preview);
+    } else if (wire != null) {
+      _wireStart = null;
+      onEdit(page, page.circuit.addWire(wire));
+    } else if (area != null) {
+      _tool = null;
+      _selection = _itemsIn(page.circuit, area);
     }
     notifyListeners();
   }
+
+  void _dragNewPart(
+    EditorPage page,
+    CircuitComponentType type,
+    Offset start,
+    Offset point,
+  ) {
+    final from = _clamp(page, CircuitGeometry.toGrid(start));
+    final to = _clamp(page, CircuitGeometry.toGrid(point));
+    if (!type.isStraight) {
+      _preview = page.circuit.add(type, to);
+      return;
+    }
+    final length = sqrt(pow(to.x - from.x, 2) + pow(to.y - from.y, 2));
+    _preview = length < CircuitComponent.minLength
+        ? page.circuit.add(type, from)
+        : page.circuit.addBetween(type, from, to);
+  }
+
+  void _dragWire(EditorPage page, Offset point, double scale) {
+    final start = _dragStart!;
+    final end = _snap(page, point, scale);
+    if (end == start) {
+      _isHorizontalFirst = null;
+      _pendingWire = null;
+      return;
+    }
+    // The way that it started stays, even if it goes further the other way
+    _isHorizontalFirst ??= (end.x - start.x).abs() >= (end.y - start.y).abs();
+    if (_tool == null && page.circuit.terminalPoints.containsValue(end)) {
+      _pendingWire = CircuitRouter.route(page.circuit, start, end);
+    } else {
+      _pendingWire = _line(start, end, isHorizontalFirst: _isHorizontalFirst!);
+    }
+  }
+
+  List<GridPoint> _line(
+    GridPoint start,
+    GridPoint end, {
+    bool? isHorizontalFirst,
+  }) => _tool == .diagonalWire
+      ? [start, end]
+      : CircuitWire.squareLine(
+          start,
+          end,
+          isHorizontalFirst:
+              isHorizontalFirst ??
+              (end.x - start.x).abs() >= (end.y - start.y).abs(),
+        );
+
+  GridPoint _clamp(EditorPage page, GridPoint point) =>
+      CircuitGeometry.clamp(point, page.size / page.circuit.scale);
+
+  /// Makes [offset] smaller, so that what's moved stays on the page.
+  GridPoint _keepOnPage(EditorPage page, Set<String> ids, GridPoint offset) {
+    final circuit = page.circuit;
+    var (:x, :y) = offset;
+    for (final point in [
+      for (final component in circuit.components)
+        if (ids.contains(component.id)) component.position,
+      for (final wire in circuit.wires)
+        if (ids.contains(wire.id)) ...wire.points,
+      for (final label in circuit.labels)
+        if (ids.contains(label.id)) label.position,
+    ]) {
+      final moved = _clamp(page, addGridPoints(point, (x: x, y: y)));
+      x = moved.x - point.x;
+      y = moved.y - point.y;
+    }
+    return (x: x, y: y);
+  }
+
+  static Set<String> _itemsIn(CircuitDocument circuit, Rect area) => {
+    for (final component in circuit.components)
+      if (area.overlaps(CircuitGeometry.bodyOf(component))) component.id,
+    for (final wire in circuit.wires)
+      if (wire.points.every(
+        (point) => area.contains(CircuitGeometry.toPage(point)),
+      ))
+        wire.id,
+    for (final label in circuit.labels)
+      if (area.overlaps(CircuitGeometry.textRectOf(label))) label.id,
+  };
 
   void _onTap(EditorPage page, Offset point, double scale, Duration time) {
     final lastTap = _lastTap;
     _lastTap = null;
 
-    // A wire can't go to another page
-    if (page != _page) _wireStart = null;
+    if (page != _page) {
+      _wireStart = null;
+      _selection = const {};
+    }
     _page = page;
+
+    if (_tool case .wire || .diagonalWire) {
+      _tapWithWire(page, point, scale);
+      notifyListeners();
+      return;
+    }
 
     final circuit = page.circuit;
     final hit = _hitTest(page, point, scale);
     if (_armed case final armed? when hit.component == null) {
-      final id = circuit.nextId(armed);
-      _clearSelection();
-      onEdit(
-        page,
-        circuit.add(armed, CircuitGeometry.toGrid(point, page.size)),
+      final added = circuit.add(
+        armed,
+        _clamp(page, CircuitGeometry.toGrid(point)),
       );
+      _clearSelection();
       // So that its value can be typed straight away
-      if (armed.units.isNotEmpty) _selectedComponent = id;
+      _selection = {added.components.last.id};
+      onEdit(page, added);
     } else if (hit.component case final component?) {
       _clearSelection();
-      _selectedComponent = component.id;
+      _selection = {component.id};
       if (lastTap?.component == component.id &&
           time - lastTap!.time < kDoubleTapTimeout) {
         rotateSelected();
       } else {
         _lastTap = (component: component.id, time: time);
       }
+    } else if (_tool == .label && hit.label == null) {
+      final added = circuit.addLabel(_snap(page, point, scale));
+      _selection = {added.labels.last.id};
+      onEdit(page, added);
+    } else if (_wireStart case final start?
+        when hit.terminal != null || hit.wire != null) {
+      final end = _snap(page, point, scale);
+      _clearSelection();
+      onEdit(
+        page,
+        circuit.addWire(
+          hit.terminal != null && start != end
+              ? CircuitRouter.route(circuit, start, end)
+              : _line(start, end),
+        ),
+      );
     } else if (hit.terminal case final terminal?) {
-      _tapTerminal(page, terminal);
-    } else if (hit.wire case final wire? when _wireStart != null) {
-      // Any end will do, since they're all the same node
-      _tapTerminal(page, _closestEnd(page, wire, point));
+      _clearSelection();
+      _wireStart = circuit.terminalPoints[terminal];
     } else {
       _clearSelection();
-      _selectedWire = hit.wire;
+      if (hit.id case final id?) _selection = {id};
     }
     notifyListeners();
   }
 
-  void _tapTerminal(EditorPage page, CircuitTerminal terminal) {
-    final start = _wireStart;
-    _clearSelection();
+  /// Every tap adds a straight or a square line, until it ends on something.
+  void _tapWithWire(EditorPage page, Offset point, double scale) {
+    final start = _wireStart, end = _snap(page, point, scale);
     if (start == null) {
-      _wireStart = terminal;
-    } else {
-      onEdit(page, page.circuit.connect(start, terminal));
+      _selection = const {};
+      _wireStart = end;
+      return;
     }
+    if (start == end) {
+      _wireStart = null;
+      return;
+    }
+    final circuit = page.circuit;
+    final isConnected =
+        circuit.terminalPoints.containsValue(end) ||
+        circuit.wires.any((wire) => wire.contains(end));
+    onEdit(page, circuit.addWire(_line(start, end)));
+    _wireStart = isConnected ? null : end;
   }
 
-  /// Finds what's at [point]. At most one of these isn't null.
-  ({CircuitComponent? component, CircuitTerminal? terminal, CircuitWire? wire})
+  /// The grid point for something that's put at [point]. It's on a terminal or
+  /// a wire if one is close.
+  GridPoint _snap(
+    EditorPage page,
+    Offset point,
+    double scale, {
+    String? except,
+  }) {
+    final circuit = page.circuit;
+    const gridSize = CircuitGeometry.gridSize;
+    double distanceTo(GridPoint place) =>
+        (point - CircuitGeometry.toPage(place)).distance;
+
+    GridPoint? closest;
+    var closestDistance = min(_touchRadius / scale, gridSize * 1.4);
+    void consider(GridPoint place) {
+      final distance = distanceTo(place);
+      if (distance > closestDistance) return;
+      closest = place;
+      closestDistance = distance;
+    }
+
+    circuit.terminalPoints.values.forEach(consider);
+    if (closest != null) return closest!;
+
+    closestDistance = min(_touchRadius / scale, gridSize * 0.8);
+    for (final wire in circuit.wires) {
+      if (wire.id == except) continue;
+      final line = CircuitGeometry.closestLine(point, wire);
+      if (line.distance > closestDistance) continue;
+      CircuitWire.pointsBetween(
+        wire.points[line.index],
+        wire.points[line.index + 1],
+      ).forEach(consider);
+    }
+    return closest ?? _clamp(page, CircuitGeometry.toGrid(point));
+  }
+
+  /// Finds what's at [point]. At most one of these isn't null, and it's [id]
+  /// unless it's a terminal.
+  ({
+    String? id,
+    CircuitComponent? component,
+    CircuitTerminal? terminal,
+    CircuitLabel? label,
+    CircuitWire? wire,
+  })
   _hitTest(EditorPage page, Offset point, double scale) {
     var component = _componentAt(page, point, scale);
     final terminal = _terminalAt(page, point, scale);
@@ -336,12 +628,15 @@ class CircuitEditor extends ChangeNotifier {
       final center = CircuitGeometry.bodyOf(component).center;
       if (terminal.$2 < (point - center).distance) component = null;
     }
+    final isFound = component != null || terminal != null;
+    final label = isFound ? null : _labelAt(page, point, scale);
+    final wire = isFound || label != null ? null : _wireAt(page, point, scale);
     return (
+      id: component?.id ?? label?.id ?? wire?.id,
       component: component,
       terminal: component == null ? terminal?.$1 : null,
-      wire: component == null && terminal == null
-          ? _wireAt(page, point, scale)
-          : null,
+      label: label,
+      wire: wire,
     );
   }
 
@@ -381,23 +676,29 @@ class CircuitEditor extends ChangeNotifier {
     return closest;
   }
 
-  CircuitWire? _wireAt(EditorPage page, Offset point, double scale) {
-    CircuitWire? closest;
-    var closestDistance = _touchRadius / scale;
-    for (final MapEntry(key: wire, value: route)
-        in page.circuitLayout.routes.entries) {
-      final distance = CircuitGeometry.distanceToWire(point, route);
-      if (distance > closestDistance) continue;
-      closest = wire;
+  CircuitLabel? _labelAt(EditorPage page, Offset point, double scale) {
+    CircuitLabel? closest;
+    var closestDistance = double.infinity;
+    for (final label in page.circuit.labels) {
+      final rect = CircuitGeometry.textRectOf(label);
+      final distance = (point - rect.center).distance;
+      if (!rect.inflate(_touchRadius / 2 / scale).contains(point)) continue;
+      if (distance >= closestDistance) continue;
+      closest = label;
       closestDistance = distance;
     }
     return closest;
   }
 
-  CircuitTerminal _closestEnd(EditorPage page, CircuitWire wire, Offset point) {
-    double distanceTo(CircuitTerminal terminal) =>
-        (CircuitGeometry.toPage(page.circuit.terminalPoints[terminal]!) - point)
-            .distance;
-    return distanceTo(wire.a) <= distanceTo(wire.b) ? wire.a : wire.b;
+  CircuitWire? _wireAt(EditorPage page, Offset point, double scale) {
+    CircuitWire? closest;
+    var closestDistance = _touchRadius / scale;
+    for (final wire in page.circuit.wires) {
+      final (:distance, index: _) = CircuitGeometry.closestLine(point, wire);
+      if (distance > closestDistance) continue;
+      closest = wire;
+      closestDistance = distance;
+    }
+    return closest;
   }
 }

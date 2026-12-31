@@ -68,7 +68,6 @@ class CircuitLayer extends StatelessWidget {
         size: Size.infinite,
         painter: CircuitPainter(
           document: circuit,
-          layout: editor?.layoutOf(page) ?? page.circuitLayout,
           ink: invert ? Colors.white : Colors.black,
           accent: ColorScheme.of(context).primary,
           background: backgroundColor,
@@ -78,12 +77,10 @@ class CircuitLayer extends StatelessWidget {
           gridArea: page.isBoard
               ? page.visibleRect ?? Rect.zero
               : Offset.zero & page.size,
-          selectedComponent: isEdited ? editor.selectedComponent : null,
-          highlighted: isEdited
-              ? editor.selectedNode?.terminals ?? const {}
-              : const {},
+          selection: isEdited ? editor.selection : const {},
           wireStart: isEdited ? editor.wireStart : null,
-          wireEnd: isEdited ? editor.wireEnd : null,
+          pendingWire: isEdited ? editor.pendingWire : null,
+          selectionArea: isEdited ? editor.selectionArea : null,
         ),
       ),
     );

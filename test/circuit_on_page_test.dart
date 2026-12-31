@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:saber/components/circuit_mode/circuit_editor.dart';
 import 'package:saber/components/circuit_mode/circuit_models.dart';
 import 'package:saber/components/circuit_mode/circuit_painter.dart';
 import 'package:saber/components/circuit_mode/circuit_store.dart';
@@ -56,6 +57,37 @@ Future<void> _place(
   await tester.pump(const Duration(seconds: 1));
 }
 
+Future<void> _drag(
+  WidgetTester tester,
+  EditorState state,
+  GridPoint from,
+  GridPoint to,
+) async {
+  final start = _onScreen(state, from), end = _onScreen(state, to);
+  final gesture = await tester.startGesture(start);
+  for (var i = 1; i <= 10; ++i) {
+    await gesture.moveTo(Offset.lerp(start, end, i / 10)!);
+    await tester.pump();
+  }
+  await gesture.up();
+  await tester.pump(const Duration(seconds: 1));
+}
+
+Future<void> _tapAt(
+  WidgetTester tester,
+  EditorState state,
+  GridPoint point,
+) async {
+  await tester.tapAt(_onScreen(state, point));
+  await tester.pump(const Duration(seconds: 1));
+}
+
+Future<void> _choose(WidgetTester tester, CircuitTool tool) async {
+  await tester.ensureVisible(find.byTooltip(tool.title));
+  await tester.tap(find.byTooltip(tool.title));
+  await tester.pump();
+}
+
 void main() {
   setUpAll(() {
     FlavorConfig.setup();
@@ -99,10 +131,7 @@ void main() {
     await gesture.up();
     await tester.pump();
 
-    expect(page.circuit.wires.single, (
-      a: _terminal('R1', 1),
-      b: _terminal('C1', 0),
-    ));
+    expect(page.circuit.wires.single.points, [from, to]);
     expect(page.strokes, isEmpty);
   });
 
@@ -127,6 +156,142 @@ void main() {
     state.undo();
     await tester.pump();
     expect(page.circuit.components.single.position, (x: 14, y: 12));
+  });
+
+  testWidgets('wires can be drawn anywhere, at any angle', (tester) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+
+    await _choose(tester, .diagonalWire);
+    await _drag(tester, state, (x: 10, y: 8), (x: 17, y: 13));
+    expect(page.circuit.wires.single.points, [
+      (x: 10, y: 8),
+      (x: 17, y: 13),
+    ]);
+
+    await _choose(tester, .wire);
+    await _drag(tester, state, (x: 22, y: 8), (x: 30, y: 13));
+    expect(page.circuit.wires.last.points, [
+      (x: 22, y: 8),
+      (x: 30, y: 8),
+      (x: 30, y: 13),
+    ]);
+    expect(page.strokes, isEmpty);
+  });
+
+  testWidgets('a wire can be tapped from point to point', (tester) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+    await _choose(tester, .diagonalWire);
+    const points = [(x: 10, y: 8), (x: 16, y: 11), (x: 22, y: 8)];
+    for (final point in points) await _tapAt(tester, state, point);
+    await _tapAt(tester, state, points.last);
+    expect(page.circuit.wires.single.points, points);
+    // It stopped, so this starts another one
+    await _tapAt(tester, state, (x: 30, y: 12));
+    expect(page.circuit.wires, hasLength(1));
+  });
+
+  testWidgets('a part can be drawn at an angle', (tester) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+    await tester.tap(find.byTooltip('Resistor'));
+    await tester.pump();
+    await _drag(tester, state, (x: 14, y: 8), (x: 18, y: 12));
+    expect(page.circuit.components.single.terminalPoints, [
+      (x: 14, y: 8),
+      (x: 18, y: 12),
+    ]);
+  });
+
+  testWidgets('parts can be selected, moved and deleted together', (
+    tester,
+  ) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+    await _place(tester, state, .resistor, (x: 14, y: 10));
+    await _place(tester, state, .capacitor, (x: 24, y: 10));
+    await _place(tester, state, .inductor, (x: 38, y: 10));
+
+    await _choose(tester, .select);
+    await _drag(tester, state, (x: 9, y: 6), (x: 29, y: 13));
+    expect(find.text('2 selected'), findsOneWidget);
+    await _drag(tester, state, (x: 14, y: 10), (x: 16, y: 14));
+    expect(page.circuit.components.map((part) => part.position), [
+      (x: 16, y: 14),
+      (x: 26, y: 14),
+      (x: 38, y: 10),
+    ]);
+
+    await tester.tap(find.byTooltip('Delete selected'));
+    await tester.pump();
+    expect(page.circuit.components.single.id, 'L1');
+    state.undo();
+    await tester.pump();
+    expect(page.circuit.components, hasLength(3));
+  });
+
+  testWidgets('transistors come from a menu, and can be renamed', (
+    tester,
+  ) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+    await tester.tap(find.byTooltip('Transistors'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('PNP transistor'));
+    await tester.pumpAndSettle();
+    await _tapAt(tester, state, (x: 20, y: 12));
+    expect(page.circuit.components.single.type, CircuitComponentType.pnp);
+
+    await tester.enterText(find.widgetWithText(TextField, 'Q1'), 'Q13B');
+    await tester.pump();
+    expect(page.circuit.components.single.id, 'Q13B');
+    await tester.tap(find.byTooltip('Mirror'));
+    await tester.pump();
+    expect(page.circuit.components.single.isMirrored, isTrue);
+  });
+
+  testWidgets('a label names a node', (tester) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+    await _place(tester, state, .resistor, (x: 14, y: 12));
+    await _choose(tester, .label);
+    await _tapAt(tester, state, (x: 16, y: 12));
+    expect(page.circuit.nodeNames[_terminal('R1', 1)], '1');
+    await tester.enterText(find.widgetWithText(TextField, '1'), 'Vo');
+    await tester.pump();
+    expect(page.circuit.nodeNames[_terminal('R1', 1)], 'Vo');
+  });
+
+  testWidgets('a small circuit is still edited in the right place', (
+    tester,
+  ) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+    await _place(tester, state, .resistor, (x: 20, y: 12));
+    await tester.tap(find.byTooltip('Circuit size'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tiny, for big schematics'));
+    await tester.pumpAndSettle();
+    expect(page.circuit.scale, 0.5);
+
+    final before = page.circuit.components.single.position;
+    final start = page.renderBox!.localToGlobal(
+      CircuitGeometry.toPage(before) * 0.5,
+    );
+    // It was at the same place on the page before
+    expect((start - _onScreen(state, (x: 20, y: 12))).distance, lessThan(40));
+    final gesture = await tester.startGesture(start);
+    for (var i = 1; i <= 10; ++i) {
+      await gesture.moveBy(const Offset(10, 0));
+      await tester.pump();
+    }
+    await gesture.up();
+    await tester.pump(const Duration(seconds: 1));
+    expect(page.circuit.components.single.position, (
+      x: before.x + 10,
+      y: before.y,
+    ));
   });
 
   testWidgets('dragging an empty place scrolls the note', (tester) async {
@@ -196,10 +361,7 @@ void main() {
     board.circuit = CircuitDocument().add(.resistor, (x: 1000, y: 960));
     final cropped = board.croppedToContent();
     expect(cropped.isBoard, isFalse);
-    final bounds = CircuitGeometry.boundsOfCircuit(
-      cropped.circuit,
-      cropped.circuitLayout,
-    )!;
+    final bounds = CircuitGeometry.boundsOfCircuit(cropped.circuit)!;
     expect((Offset.zero & cropped.size).contains(bounds.topLeft), isTrue);
     expect((Offset.zero & cropped.size).contains(bounds.bottomRight), isTrue);
   });

@@ -29,7 +29,6 @@ import 'package:saber/components/circuit_mode/circuit_editor.dart';
 import 'package:saber/components/circuit_mode/circuit_models.dart';
 import 'package:saber/components/circuit_mode/circuit_overlay.dart';
 import 'package:saber/components/circuit_mode/circuit_painter.dart';
-import 'package:saber/components/circuit_mode/circuit_router.dart';
 import 'package:saber/components/circuit_mode/circuit_store.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
@@ -190,10 +189,7 @@ class EditorState extends State<Editor> {
     if (!mounted || circuit == null || circuit.isEmpty) return;
 
     const gridSize = CircuitGeometry.gridSize;
-    final bounds = CircuitGeometry.boundsOfCircuit(
-      circuit,
-      CircuitLayout.route(circuit),
-    )!;
+    final bounds = CircuitGeometry.boundsOfCircuit(circuit)!;
     final pageIndex = coreInfo.pages.length - 1;
     final page = coreInfo.pages[pageIndex];
     if (bounds.width > page.size.width - gridSize * 2 ||

@@ -3,48 +3,59 @@ import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/circuit_mode/circuit_models.dart';
-import 'package:saber/components/circuit_mode/circuit_router.dart';
 
 /// Converts between the grid and the page that it's drawn on.
 ///
-/// The grid starts at the top left corner of the page.
+/// The grid starts at the top left corner of the page. Everything here is for a
+/// circuit at its normal size, before [CircuitDocument.scale].
 abstract class CircuitGeometry {
   static const gridSize = 20.0;
 
   static Offset toPage(GridPoint point) =>
       Offset(point.x * gridSize, point.y * gridSize);
 
-  /// The nearest grid point to [point] that's on the page.
-  static GridPoint toGrid(Offset point, Size pageSize) => clamp((
-    x: (point.dx / gridSize).round(),
-    y: (point.dy / gridSize).round(),
-  ), pageSize);
+  static GridPoint toGrid(Offset point) =>
+      (x: (point.dx / gridSize).round(), y: (point.dy / gridSize).round());
 
-  /// Keeps the middle of a component on the page.
+  /// Keeps a point on the page.
   static GridPoint clamp(GridPoint point, Size pageSize) => (
     x: point.x.clamp(1, max(1, pageSize.width ~/ gridSize - 1)),
     y: point.y.clamp(1, max(1, pageSize.height ~/ gridSize - 1)),
   );
 
-  /// The space that a circuit takes with its labels, or null if it's empty.
-  static Rect? boundsOfCircuit(CircuitDocument document, CircuitLayout layout) {
+  /// The space that some or all of a circuit takes with its labels, or null if
+  /// there's nothing.
+  static Rect? boundsOfItems(CircuitDocument document, [Set<String>? ids]) {
     Rect? bounds;
     void include(Rect rect) => bounds = bounds?.expandToInclude(rect) ?? rect;
 
     for (final component in document.components) {
-      final rect = boundsOf(component);
-      include(rect.inflate(24));
-      // The label is next to it if it's vertical
-      if (component.valueText.isNotEmpty)
-        include(
-          Rect.fromLTRB(rect.left, rect.top, rect.right + 110, rect.bottom),
-        );
+      if (ids != null && !ids.contains(component.id)) continue;
+      include(boundsOf(component).inflate(4));
+      if (labelRectOf(component) case final label?) include(label);
     }
-    for (final route in layout.routes.values)
-      for (final corner in route)
-        include(Rect.fromCircle(center: toPage(corner), radius: 4));
+    for (final wire in document.wires)
+      if (ids == null || ids.contains(wire.id))
+        for (final corner in wire.points)
+          include(Rect.fromCircle(center: toPage(corner), radius: 4));
+    for (final label in document.labels)
+      if (ids == null || ids.contains(label.id)) include(textRectOf(label));
     return bounds;
   }
+
+  /// The space that a circuit takes on the page, after it's scaled.
+  static Rect? boundsOfCircuit(CircuitDocument document) =>
+      switch (boundsOfItems(document)) {
+        final bounds? => scaleRect(bounds, document.scale),
+        null => null,
+      };
+
+  static Rect scaleRect(Rect rect, double scale) => Rect.fromLTRB(
+    rect.left * scale,
+    rect.top * scale,
+    rect.right * scale,
+    rect.bottom * scale,
+  );
 
   static Offset rotate(Offset offset, int quarterTurns) =>
       switch (quarterTurns % 4) {
@@ -54,43 +65,163 @@ abstract class CircuitGeometry {
         _ => offset,
       };
 
-  /// The symbol without its leads, relative to the component's position.
+  /// The symbol without its leads. Straight parts go from left to right here.
   static Rect _localBody(CircuitComponentType type) => switch (type) {
     .resistor ||
     .capacitor ||
     .inductor => const Rect.fromLTRB(-24, -12, 24, 12),
-    .dcSource || .acSource => const Rect.fromLTRB(-18, -18, 18, 18),
+    .diode || .zener || .led => const Rect.fromLTRB(-12, -12, 12, 12),
+    .dcSource ||
+    .acSource ||
+    .currentSource ||
+    .dependentVoltage ||
+    .dependentCurrent => const Rect.fromLTRB(-20, -20, 20, 20),
+    .npn ||
+    .pnp ||
+    .nmos ||
+    .pmos => const Rect.fromLTRB(-16, -22, 22, 22),
     .opAmp => const Rect.fromLTRB(-40, -40, 40, 40),
     .ground => const Rect.fromLTRB(-12, 8, 12, 24),
+    .positiveSupply => const Rect.fromLTRB(-7, -16, 7, 4),
+    .negativeSupply => const Rect.fromLTRB(-7, -4, 7, 16),
+    .port => const Rect.fromLTRB(-6, -6, 6, 6),
     .probe => const Rect.fromLTRB(-10, -26, 10, -6),
   };
+
+  /// Where the middle of the symbol is, and how much it's turned.
+  static ({Offset center, double angle}) placeOf(CircuitComponent component) {
+    if (!component.type.isStraight)
+      return (
+        center: toPage(component.position),
+        angle: component.quarterTurns * pi / 2,
+      );
+    final [from, to] = component.terminalPoints.map(toPage).toList();
+    return (center: (from + to) / 2, angle: (to - from).direction);
+  }
+
+  /// Converts from the symbol to the page.
+  static Offset Function(Offset) transformOf(CircuitComponent component) {
+    final (:center, :angle) = placeOf(component);
+    final cosine = cos(angle), sine = sin(angle);
+    final flip = component.isMirrored && !component.type.isStraight ? -1 : 1;
+    return (point) {
+      final x = point.dx * flip, y = point.dy;
+      return center + Offset(x * cosine - y * sine, x * sine + y * cosine);
+    };
+  }
+
+  static Rect _around(Iterable<Offset> points) => points
+      .map((point) => Rect.fromPoints(point, point))
+      .reduce((a, b) => a.expandToInclude(b));
 
   /// The symbol without its leads, on the page.
   static Rect bodyOf(CircuitComponent component) {
     final body = _localBody(component.type);
-    return Rect.fromPoints(
-      rotate(body.topLeft, component.quarterTurns),
-      rotate(body.bottomRight, component.quarterTurns),
-    ).shift(toPage(component.position));
+    return _around(
+      [
+        body.topLeft,
+        body.topRight,
+        body.bottomRight,
+        body.bottomLeft,
+      ].map(transformOf(component)),
+    );
   }
 
   /// The whole symbol with its leads, on the page.
-  static Rect boundsOf(CircuitComponent component) {
-    var bounds = bodyOf(component);
-    for (final terminal in component.type.terminals) {
-      final point = toPage(component.toGrid(terminal));
-      bounds = bounds.expandToInclude(
-        Rect.fromCircle(center: point, radius: 0),
-      );
+  static Rect boundsOf(CircuitComponent component) => bodyOf(
+    component,
+  ).expandToInclude(_around(component.terminalPoints.map(toPage)));
+
+  static const labelSize = 15.0;
+  static const _lineHeight = labelSize * 1.15;
+
+  /// About as much space as the text takes, without measuring it.
+  static Size _sizeOfText(String text) =>
+      Size(max(1, text.length) * labelSize * 0.56, _lineHeight);
+
+  /// Where a component's label goes: a point beside the symbol, and which way
+  /// the text goes from there.
+  static ({Offset anchor, Offset direction}) labelPlaceOf(
+    CircuitComponent component,
+  ) {
+    final body = bodyOf(component);
+    final (:center, :angle) = placeOf(component);
+    final type = component.type;
+    if (type.isStraight) {
+      var normal = Offset(sin(angle), -cos(angle));
+      // Above it, or to the right if it's vertical
+      if (normal.dy > 0.01 || normal.dy.abs() <= 0.01 && normal.dx < 0)
+        normal = -normal;
+      if (component.isMirrored) normal = -normal;
+      final distance = _localBody(type).height / 2 + 4;
+      return (anchor: center + normal * distance, direction: normal);
     }
-    return bounds;
+
+    Offset direction;
+    switch (type) {
+      case .positiveSupply || .negativeSupply || .port || .ground || .probe:
+        // Away from its only terminal
+        final [terminal] = component.terminalPoints;
+        final away = center - toPage(terminal);
+        direction = away / away.distance;
+        // Next to it, if it's above
+        if (type == .probe && direction.dy != 0) direction = const Offset(1, 0);
+      case .npn || .pnp || .nmos || .pmos:
+        // Opposite to the base
+        final base = toPage(component.terminalPoints[1]);
+        final away = center - base;
+        direction = away / away.distance;
+      default:
+        direction = const Offset(0, -1);
+    }
+    return (
+      anchor:
+          body.center +
+          Offset(
+            direction.dx * (body.width / 2 + 5),
+            direction.dy * (body.height / 2 + 4),
+          ),
+      direction: direction,
+    );
   }
 
+  /// Where text of this [size] starts, if it goes from [anchor] in this
+  /// [direction].
+  static Offset textOrigin(Offset anchor, Offset direction, Size size) {
+    double shift(double direction) => direction > 0.3
+        ? 0
+        : direction < -0.3
+        ? 1
+        : 0.5;
+    return anchor -
+        Offset(
+          size.width * shift(direction.dx),
+          size.height * shift(direction.dy),
+        );
+  }
+
+  /// About where a component's label is, or null if it has none.
+  static Rect? labelRectOf(CircuitComponent component) {
+    final text = component.labelText;
+    if (text.isEmpty) return null;
+    final (:anchor, :direction) = labelPlaceOf(component);
+    final size = _sizeOfText(text);
+    return textOrigin(anchor, direction, size) & size;
+  }
+
+  /// Where the text of a label starts.
+  static Offset textOriginOf(CircuitLabel label) =>
+      toPage(label.position) + const Offset(4, -_lineHeight - 2);
+
+  /// About where the text of a label is.
+  static Rect textRectOf(CircuitLabel label) =>
+      textOriginOf(label) & _sizeOfText(label.text);
+
   /// The middle of the longest straight part of a wire, on the page.
-  static Offset middleOf(List<GridPoint> route) {
-    var longest = 0.0, middle = toPage(route.first);
-    for (var i = 1; i < route.length; ++i) {
-      final a = toPage(route[i - 1]), b = toPage(route[i]);
+  static Offset middleOf(CircuitWire wire) {
+    var longest = 0.0, middle = toPage(wire.first);
+    for (var i = 1; i < wire.points.length; ++i) {
+      final a = toPage(wire.points[i - 1]), b = toPage(wire.points[i]);
       final length = (b - a).distance;
       if (length <= longest) continue;
       longest = length;
@@ -99,60 +230,163 @@ abstract class CircuitGeometry {
     return middle;
   }
 
-  /// How far [point] is from a wire, both on the page.
-  static double distanceToWire(Offset point, List<GridPoint> route) {
-    var distance = double.infinity;
-    for (var i = 1; i < route.length; ++i) {
-      // The parts of a wire are never diagonal
-      final line = Rect.fromPoints(toPage(route[i - 1]), toPage(route[i]));
-      final nearest = Offset(
-        point.dx.clamp(line.left, line.right),
-        point.dy.clamp(line.top, line.bottom),
-      );
-      distance = min(distance, (point - nearest).distance);
+  /// The straight line of a wire that's closest to [point] on the page, as the
+  /// index of the point where it starts.
+  static ({int index, double distance}) closestLine(
+    Offset point,
+    CircuitWire wire,
+  ) {
+    var index = 0, distance = double.infinity;
+    for (var i = 1; i < wire.points.length; ++i) {
+      final a = toPage(wire.points[i - 1]), b = toPage(wire.points[i]);
+      final line = b - a, offset = point - a;
+      final along =
+          ((offset.dx * line.dx + offset.dy * line.dy) / line.distanceSquared)
+              .clamp(0.0, 1.0);
+      final here = (offset - line * along).distance;
+      if (here >= distance) continue;
+      index = i - 1;
+      distance = here;
     }
-    return distance;
+    return (index: index, distance: distance);
   }
 }
 
+/// How far the symbol of a straight part goes from its middle. Its leads start
+/// there.
+double _symbolLength(CircuitComponentType type) => switch (type) {
+  .resistor || .inductor => 24,
+  .capacitor => 4,
+  .diode || .zener || .led => 10,
+  .dependentVoltage || .dependentCurrent => 20,
+  _ => 18,
+};
+
 /// Draws a component's symbol around the origin, without rotation.
 ///
-/// [paint] should have [PaintingStyle.stroke].
-void _paintSymbol(Canvas canvas, CircuitComponentType type, Paint paint) {
+/// Straight parts go from left to right, and their leads end at [length] from
+/// the middle. [paint] should have [PaintingStyle.stroke].
+void _paintSymbol(
+  Canvas canvas,
+  CircuitComponentType type,
+  Paint paint, {
+  double length = 40,
+}) {
   final path = Path();
+  void arrow(Offset from, Offset tip, {double size = 9}) {
+    final direction = (tip - from) / (tip - from).distance;
+    final side = Offset(-direction.dy, direction.dx) * size * 0.42;
+    final base = tip - direction * size;
+    canvas.drawPath(
+      Path()..addPolygon([tip, base + side, base - side], true),
+      Paint()..color = paint.color,
+    );
+  }
+
+  if (type.isStraight) {
+    final start = _symbolLength(type);
+    path
+      ..moveTo(-length, 0)
+      ..lineTo(-start, 0)
+      ..moveTo(start, 0)
+      ..lineTo(length, 0);
+  }
+
   switch (type) {
     case .resistor:
-      path
-        ..moveTo(-40, 0)
-        ..lineTo(-24, 0);
+      path.moveTo(-24, 0);
       for (var i = 0; i < 6; ++i) path.lineTo(-20 + i * 8, i.isEven ? -9 : 9);
-      path
-        ..lineTo(24, 0)
-        ..lineTo(40, 0);
+      path.lineTo(24, 0);
     case .capacitor:
       path
-        ..moveTo(-40, 0)
-        ..lineTo(-4, 0)
         ..moveTo(-4, -12)
         ..lineTo(-4, 12)
         ..moveTo(4, -12)
-        ..lineTo(4, 12)
-        ..moveTo(4, 0)
-        ..lineTo(40, 0);
+        ..lineTo(4, 12);
     case .inductor:
-      path
-        ..moveTo(-40, 0)
-        ..lineTo(-24, 0);
+      path.moveTo(-24, 0);
       for (var i = 0; i < 4; ++i)
         path.arcTo(Rect.fromLTWH(-24 + i * 12, -6, 12, 12), pi, pi, false);
-      path.lineTo(40, 0);
     case .dcSource || .acSource:
+      path.addOval(Rect.fromCircle(center: Offset.zero, radius: 18));
+    case .currentSource:
       path
-        ..moveTo(0, -40)
-        ..lineTo(0, -18)
-        ..moveTo(0, 18)
-        ..lineTo(0, 40)
-        ..addOval(Rect.fromCircle(center: Offset.zero, radius: 18));
+        ..addOval(Rect.fromCircle(center: Offset.zero, radius: 18))
+        ..moveTo(-11, 0)
+        ..lineTo(5, 0);
+      arrow(Offset.zero, const Offset(12, 0));
+    case .dependentVoltage || .dependentCurrent:
+      path.addPolygon(const [
+        Offset(-20, 0),
+        Offset(0, -18),
+        Offset(20, 0),
+        Offset(0, 18),
+      ], true);
+      if (type == .dependentCurrent) {
+        path
+          ..moveTo(-11, 0)
+          ..lineTo(5, 0);
+        arrow(Offset.zero, const Offset(12, 0));
+      }
+    case .diode || .zener || .led:
+      path
+        ..addPolygon(const [
+          Offset(-10, -10),
+          Offset(-10, 10),
+          Offset(10, 0),
+        ], true)
+        ..moveTo(10, -10)
+        ..lineTo(10, 10);
+      if (type == .zener)
+        path
+          ..moveTo(5, -13)
+          ..lineTo(10, -10)
+          ..moveTo(10, 10)
+          ..lineTo(15, 13);
+      if (type == .led)
+        for (final x in const [-2.0, 7.0]) {
+          final from = Offset(x, -12), tip = Offset(x + 9, -21);
+          path
+            ..moveTo(from.dx, from.dy)
+            ..lineTo(tip.dx - 3, tip.dy + 3);
+          arrow(from, tip, size: 6);
+        }
+    case .npn || .pnp:
+      path
+        ..moveTo(-40, 0)
+        ..lineTo(-8, 0)
+        ..moveTo(-8, -18)
+        ..lineTo(-8, 18)
+        ..moveTo(-8, -8)
+        ..lineTo(20, -22)
+        ..lineTo(20, -40)
+        ..moveTo(-8, 8)
+        ..lineTo(20, 22)
+        ..lineTo(20, 40);
+      if (type == .npn) {
+        arrow(const Offset(-8, 8), const Offset(17, 20.5), size: 11);
+      } else {
+        arrow(const Offset(20, -22), const Offset(-6, -9), size: 11);
+      }
+    case .nmos || .pmos:
+      path
+        ..moveTo(-40, 0)
+        ..lineTo(-13, 0)
+        ..moveTo(-13, -14)
+        ..lineTo(-13, 14)
+        ..moveTo(-6, -18)
+        ..lineTo(-6, 18)
+        ..moveTo(-6, -13)
+        ..lineTo(20, -13)
+        ..lineTo(20, -40)
+        ..moveTo(-6, 13)
+        ..lineTo(20, 13)
+        ..lineTo(20, 40);
+      if (type == .nmos) {
+        arrow(const Offset(-6, 13), const Offset(13, 13), size: 11);
+      } else {
+        arrow(const Offset(20, -13), const Offset(-4, -13), size: 11);
+      }
     case .opAmp:
       path
         ..moveTo(-40, -40)
@@ -175,6 +409,21 @@ void _paintSymbol(Canvas canvas, CircuitComponentType type, Paint paint) {
         ..lineTo(8, 16)
         ..moveTo(-3, 22)
         ..lineTo(3, 22);
+    case .positiveSupply:
+      path
+        ..moveTo(0, 20)
+        ..lineTo(0, -6);
+      arrow(Offset.zero, const Offset(0, -16), size: 14);
+    case .negativeSupply:
+      path
+        ..moveTo(0, -20)
+        ..lineTo(0, 6);
+      arrow(Offset.zero, const Offset(0, 16), size: 14);
+    case .port:
+      path
+        ..moveTo(20, 0)
+        ..lineTo(6, 0)
+        ..addOval(Rect.fromCircle(center: Offset.zero, radius: 6));
     case .probe:
       path
         ..moveTo(0, 20)
@@ -185,14 +434,16 @@ void _paintSymbol(Canvas canvas, CircuitComponentType type, Paint paint) {
 }
 
 /// Draws the signs of a symbol, which stay upright when it's rotated.
+///
+/// [toPage] converts from the symbol to the canvas.
 void _paintSigns(
   Canvas canvas,
   CircuitComponentType type,
-  int quarterTurns,
+  Offset Function(Offset) toPage,
   Paint paint,
 ) {
   void minus(Offset place) {
-    final center = CircuitGeometry.rotate(place, quarterTurns);
+    final center = toPage(place);
     canvas.drawLine(
       center - const Offset(4, 0),
       center + const Offset(4, 0),
@@ -202,7 +453,7 @@ void _paintSigns(
 
   void plus(Offset place) {
     minus(place);
-    final center = CircuitGeometry.rotate(place, quarterTurns);
+    final center = toPage(place);
     canvas.drawLine(
       center - const Offset(0, 4),
       center + const Offset(0, 4),
@@ -211,21 +462,22 @@ void _paintSigns(
   }
 
   switch (type) {
-    case .dcSource:
-      plus(const Offset(0, -9));
-      minus(const Offset(0, 9));
+    case .dcSource || .dependentVoltage:
+      plus(const Offset(-9, 0));
+      minus(const Offset(9, 0));
     case .acSource:
-      plus(const Offset(-9, -26));
+      plus(const Offset(-26, 9));
+      final center = toPage(Offset.zero);
       canvas.drawPath(
         Path()
-          ..moveTo(-10, 0)
-          ..cubicTo(-5, -12, 5, 12, 10, 0),
+          ..moveTo(center.dx - 10, center.dy)
+          ..relativeCubicTo(5, -12, 15, 12, 20, 0),
         paint,
       );
     case .opAmp:
       minus(const Offset(-30, -20));
       plus(const Offset(-30, 20));
-    case .resistor || .capacitor || .inductor || .ground || .probe:
+    default:
       break;
   }
 }
@@ -260,7 +512,7 @@ class _SymbolIconPainter extends CustomPainter {
         size.shortestSide /
         switch (type) {
           .opAmp => 120,
-          .ground || .probe => 52,
+          _ when type.terminals.length == 1 => 52,
           _ => 80,
         };
     canvas
@@ -272,8 +524,19 @@ class _SymbolIconPainter extends CustomPainter {
       ..strokeCap = .round
       ..strokeJoin = .round
       ..strokeWidth = 1.5 / scale;
+
+    final [first, ...] = type.terminals;
+    final isVertical = type.isStraight && first.x == 0;
+    canvas.save();
+    if (isVertical) canvas.rotate(pi / 2);
     _paintSymbol(canvas, type, paint);
-    _paintSigns(canvas, type, 0, paint);
+    canvas.restore();
+    _paintSigns(
+      canvas,
+      type,
+      (point) => isVertical ? CircuitGeometry.rotate(point, 1) : point,
+      paint,
+    );
   }
 
   @override
@@ -285,7 +548,6 @@ class _SymbolIconPainter extends CustomPainter {
 class CircuitPainter extends CustomPainter {
   const new({
     required this.document,
-    required this.layout,
     required this.ink,
     required this.accent,
     required this.background,
@@ -293,14 +555,13 @@ class CircuitPainter extends CustomPainter {
     required this.textDirection,
     required this.isEditing,
     required this.gridArea,
-    this.selectedComponent,
-    this.highlighted = const {},
+    this.selection = const {},
     this.wireStart,
-    this.wireEnd,
+    this.pendingWire,
+    this.selectionArea,
   });
 
   final CircuitDocument document;
-  final CircuitLayout layout;
 
   final Color ink;
 
@@ -319,45 +580,67 @@ class CircuitPainter extends CustomPainter {
   /// The part of the page that needs a grid.
   final Rect gridArea;
 
-  final String? selectedComponent;
+  /// The ids of what's selected.
+  final Set<String> selection;
 
-  /// The terminals of the node that's selected.
-  final Set<CircuitTerminal> highlighted;
+  /// Where a new wire starts, and what it looks like so far.
+  final GridPoint? wireStart;
+  final List<GridPoint>? pendingWire;
 
-  /// The terminal that a new wire starts from, and where it's dragged to.
-  final CircuitTerminal? wireStart;
-  final Offset? wireEnd;
+  /// The box that's being dragged around things to select them.
+  final Rect? selectionArea;
 
   @override
   void paint(Canvas canvas, Size size) {
+    final scale = document.scale;
+    canvas
+      ..save()
+      ..scale(scale);
     if (isEditing) _paintGrid(canvas);
-    _paintWires(canvas);
+
+    // A wire that's selected shows everything that it's connected to
+    final selectedWire = selection.length == 1
+        ? document.wireById(selection.single)
+        : null;
+    final node = document.nodeOfWire(selectedWire?.id);
+    _paintWires(canvas, node);
     for (final component in document.components)
       _paintComponent(canvas, component);
-    if (isEditing) _paintTerminals(canvas);
+    for (final label in document.labels) _paintText(canvas, label);
+    if (isEditing) _paintTerminals(canvas, node);
 
-    final start = document.terminalPoints[wireStart], end = wireEnd;
-    if (start != null && end != null)
-      canvas.drawLine(
+    if (selectedWire != null)
+      for (final corner in selectedWire.points)
+        _paintHandle(canvas, CircuitGeometry.toPage(corner));
+    if (pendingWire case final points?)
+      _paintLine(canvas, points, _stroke(isSelected: true));
+    if (wireStart case final start?)
+      canvas.drawCircle(
         CircuitGeometry.toPage(start),
-        end,
-        _stroke(isSelected: true),
+        6,
+        Paint()..color = accent,
       );
+    if (selectionArea case final area?)
+      canvas
+        ..drawRect(area, Paint()..color = accent.withValues(alpha: 0.12))
+        ..drawRect(area, _stroke(isSelected: true)..strokeWidth = 1.5);
+    canvas.restore();
   }
 
   void _paintGrid(Canvas canvas) {
+    final area = CircuitGeometry.scaleRect(gridArea, 1 / document.scale);
     // A whiteboard that's zoomed out would need too many dots
-    if (gridArea.longestSide > 8000) return;
+    if (area.longestSide > 8000) return;
     const step = CircuitGeometry.gridSize;
     final points = <double>[];
     for (
-      var x = (gridArea.left / step).ceil() * step;
-      x <= gridArea.right;
+      var x = (area.left / step).ceil() * step;
+      x <= area.right;
       x += step
     )
       for (
-        var y = (gridArea.top / step).ceil() * step;
-        y <= gridArea.bottom;
+        var y = (area.top / step).ceil() * step;
+        y <= area.bottom;
         y += step
       )
         points
@@ -380,112 +663,157 @@ class CircuitPainter extends CustomPainter {
     ..strokeJoin = .round
     ..strokeWidth = isSelected ? 3 : 2;
 
-  void _paintWires(Canvas canvas) {
-    final highlightedPoints = <GridPoint>{};
-    for (final MapEntry(key: wire, value: route) in layout.routes.entries) {
-      final isSelected = highlighted.contains(wire.a);
-      if (isSelected) highlightedPoints.addAll(route);
+  void _paintLine(Canvas canvas, List<GridPoint> points, Paint paint) =>
+      canvas.drawPath(
+        Path()..addPolygon([
+          for (final point in points) CircuitGeometry.toPage(point),
+        ], false),
+        paint,
+      );
 
-      final first = CircuitGeometry.toPage(route.first);
-      final path = Path()..moveTo(first.dx, first.dy);
-      for (final corner in route.skip(1)) {
-        final point = CircuitGeometry.toPage(corner);
-        path.lineTo(point.dx, point.dy);
-      }
-      canvas.drawPath(path, _stroke(isSelected: isSelected));
-    }
-
-    for (final junction in layout.junctions)
+  void _paintWires(Canvas canvas, CircuitNode? node) {
+    final selectedWires = [
+      for (final wire in document.wires)
+        if (selection.contains(wire.id) ||
+            (node?.wires.contains(wire.id) ?? false))
+          wire,
+    ];
+    for (final wire in document.wires)
+      _paintLine(
+        canvas,
+        wire.points,
+        _stroke(isSelected: selectedWires.contains(wire)),
+      );
+    for (final junction in document.junctions)
       canvas.drawCircle(
         CircuitGeometry.toPage(junction),
         4,
-        Paint()..color = highlightedPoints.contains(junction) ? accent : ink,
+        Paint()
+          ..color = selectedWires.any((wire) => wire.contains(junction))
+              ? accent
+              : ink,
       );
   }
 
   void _paintComponent(Canvas canvas, CircuitComponent component) {
-    final isSelected = component.id == selectedComponent;
-    final paint = _stroke(isSelected: isSelected);
-    final center = CircuitGeometry.toPage(component.position);
+    final type = component.type;
+    final paint = _stroke(isSelected: selection.contains(component.id));
+    final (:center, :angle) = CircuitGeometry.placeOf(component);
     canvas
       ..save()
       ..translate(center.dx, center.dy)
-      ..save()
-      ..rotate(component.quarterTurns * pi / 2);
-    _paintSymbol(canvas, component.type, paint);
+      ..rotate(angle);
+    if (component.isMirrored && !type.isStraight) canvas.scale(-1, 1);
+    _paintSymbol(
+      canvas,
+      type,
+      paint,
+      length:
+          (CircuitGeometry.toPage(component.terminalPoints.first) - center)
+              .distance,
+    );
     canvas.restore();
     _paintSigns(
       canvas,
-      component.type,
-      component.quarterTurns,
+      type,
+      CircuitGeometry.transformOf(component),
       paint..strokeWidth = 1.5,
     );
-    canvas.restore();
 
-    if (component.type != .ground) _paintLabel(canvas, component, paint.color);
-  }
-
-  void _paintLabel(Canvas canvas, CircuitComponent component, Color color) {
-    final painter = TextPainter(
-      text: TextSpan(
-        text: '${component.id}  ${component.valueText}'.trim(),
-        style: labelStyle.copyWith(color: color, fontSize: 15, height: 1.1),
-      ),
-      textDirection: textDirection,
-    )..layout();
-
-    final body = CircuitGeometry.bodyOf(component);
-    final [first, ...] = component.type.terminals;
-    final lead = rotateGridPoint(first, component.quarterTurns);
-    // Keep the label off the leads
-    final isBeside = lead.y != 0 && component.type != .opAmp;
+    final text = component.labelText;
+    if (text.isEmpty) return;
+    final painter = _layoutText(text, paint.color);
+    final (:anchor, :direction) = CircuitGeometry.labelPlaceOf(component);
     painter
       ..paint(
         canvas,
-        isBeside
-            ? body.centerRight + Offset(6, -painter.height / 2)
-            : body.topCenter - Offset(painter.width / 2, painter.height + 4),
+        CircuitGeometry.textOrigin(anchor, direction, painter.size),
       )
       ..dispose();
   }
 
-  void _paintTerminals(Canvas canvas) {
+  void _paintText(Canvas canvas, CircuitLabel label) {
+    final isSelected = selection.contains(label.id);
+    _layoutText(label.text, isSelected ? accent : ink)
+      ..paint(canvas, CircuitGeometry.textOriginOf(label))
+      ..dispose();
+    // Shows which point it names
+    if (isEditing)
+      _paintHandle(
+        canvas,
+        CircuitGeometry.toPage(label.position),
+        color: isSelected ? accent : ink.withValues(alpha: 0.6),
+        size: 5,
+      );
+  }
+
+  TextPainter _layoutText(String text, Color color) => TextPainter(
+    text: TextSpan(
+      text: text,
+      style: labelStyle.copyWith(
+        color: color,
+        fontSize: CircuitGeometry.labelSize,
+        height: 1.1,
+      ),
+    ),
+    textDirection: textDirection,
+  )..layout();
+
+  void _paintHandle(
+    Canvas canvas,
+    Offset center, {
+    Color? color,
+    double size = 9,
+  }) {
+    final square = Rect.fromCenter(center: center, width: size, height: size);
+    canvas
+      ..drawRect(square, Paint()..color = background)
+      ..drawRect(
+        square,
+        Paint()
+          ..color = color ?? accent
+          ..style = .stroke
+          ..strokeWidth = 1.5,
+      );
+  }
+
+  void _paintTerminals(Canvas canvas, CircuitNode? node) {
     final fill = Paint()..color = background;
-    final isWiring = wireStart != null;
+    void circle(Offset center, Color color, {Paint? fillWith}) => canvas
+      ..drawCircle(center, 4, fillWith ?? fill)
+      ..drawCircle(
+        center,
+        4,
+        Paint()
+          ..color = color
+          ..style = .stroke
+          ..strokeWidth = 1.5,
+      );
+
+    final isWiring = wireStart != null || pendingWire != null;
     for (final MapEntry(key: terminal, value: point)
         in document.terminalPoints.entries) {
-      final isSelected =
-          terminal == wireStart || highlighted.contains(terminal);
-      if (!isSelected &&
-          !isWiring &&
-          !document.openTerminals.contains(terminal))
-        continue;
-
-      final center = CircuitGeometry.toPage(point);
-      final radius = terminal == wireStart ? 7.0 : 4.0;
-      canvas
-        ..drawCircle(
-          center,
-          radius,
-          isSelected ? (Paint()..color = accent) : fill,
-        )
-        ..drawCircle(
-          center,
-          radius,
-          Paint()
-            ..color = isSelected || isWiring
-                ? accent
-                : ink.withValues(alpha: 0.6)
-            ..style = .stroke
-            ..strokeWidth = 1.5,
+      final isSelected = node?.terminals.contains(terminal) ?? false;
+      if (isSelected) {
+        circle(
+          CircuitGeometry.toPage(point),
+          accent,
+          fillWith: Paint()..color = accent,
         );
+      } else if (isWiring || document.openTerminals.contains(terminal)) {
+        circle(
+          CircuitGeometry.toPage(point),
+          isWiring ? accent : ink.withValues(alpha: 0.6),
+        );
+      }
     }
+    for (final end in document.looseEnds)
+      circle(CircuitGeometry.toPage(end), ink.withValues(alpha: 0.6));
   }
 
   @override
   bool shouldRepaint(CircuitPainter oldDelegate) =>
       document != oldDelegate.document ||
-      layout != oldDelegate.layout ||
       ink != oldDelegate.ink ||
       accent != oldDelegate.accent ||
       background != oldDelegate.background ||
@@ -493,8 +821,8 @@ class CircuitPainter extends CustomPainter {
       textDirection != oldDelegate.textDirection ||
       isEditing != oldDelegate.isEditing ||
       gridArea != oldDelegate.gridArea ||
-      selectedComponent != oldDelegate.selectedComponent ||
-      !setEquals(highlighted, oldDelegate.highlighted) ||
+      !setEquals(selection, oldDelegate.selection) ||
       wireStart != oldDelegate.wireStart ||
-      wireEnd != oldDelegate.wireEnd;
+      pendingWire != oldDelegate.pendingWire ||
+      selectionArea != oldDelegate.selectionArea;
 }

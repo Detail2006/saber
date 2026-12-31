@@ -17,7 +17,6 @@ import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/canvas/pencil_shader.dart';
 import 'package:saber/components/circuit_mode/circuit_models.dart';
 import 'package:saber/components/circuit_mode/circuit_painter.dart';
-import 'package:saber/components/circuit_mode/circuit_router.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:sbn/has_size.dart';
@@ -63,21 +62,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
   final Size size;
 
   /// The circuit that's drawn on this page.
-  CircuitDocument get circuit => _circuit;
-  set circuit(CircuitDocument circuit) {
-    _circuit = circuit;
-    _circuitLayout = null;
-  }
+  CircuitDocument circuit;
 
-  CircuitDocument _circuit;
-
-  /// Where the wires of the [circuit] go.
-  CircuitLayout get circuitLayout =>
-      _circuitLayout ??= CircuitLayout.route(circuit);
-  CircuitLayout? _circuitLayout;
-
-  Rect? get _circuitBounds =>
-      CircuitGeometry.boundsOfCircuit(circuit, circuitLayout);
+  Rect? get _circuitBounds => CircuitGeometry.boundsOfCircuit(circuit);
 
   /// A circuit that couldn't be read, e.g. because it's from a newer version.
   /// It's saved again as it was, unless there's a new [circuit].
@@ -178,7 +165,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
          "size and width/height shouldn't both be specified",
        ),
        size = size ?? Size(width ?? defaultWidth, height ?? defaultHeight),
-       _circuit = circuit ?? CircuitDocument(),
+       circuit = circuit ?? CircuitDocument(),
        strokes = strokes ?? [],
        laserStrokes = [],
        images = images ?? [],
@@ -406,7 +393,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     quill: quill ?? this.quill,
     backgroundImage: backgroundImage ?? this.backgroundImage,
     textArea: textArea ?? _textArea,
-    circuit: circuit ?? _circuit,
+    circuit: circuit ?? this.circuit,
     unreadableCircuit: _unreadableCircuit,
   );
 
@@ -528,7 +515,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
         contentBounds?.inflate(40) ??
         boardOrigin & const Size(defaultWidth, defaultHeight);
     // Circuits can only be moved by whole grid squares
-    const gridSize = CircuitGeometry.gridSize;
+    final gridSize = CircuitGeometry.gridSize * circuit.scale;
     final gridLeft = (crop.left / gridSize).floor();
     final gridTop = (crop.top / gridSize).floor();
     crop = Rect.fromLTRB(

@@ -123,8 +123,12 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
               child: Padding(
                 padding: const .all(CircuitDock.margin),
                 child: CircuitDock(
-                  armed: widget.editor.armed,
-                  onArm: widget.editor.arm,
+                  editor: widget.editor,
+                  scale: _page?.circuit.scale ?? 1,
+                  onScale: (scale) {
+                    if (_page case final page?)
+                      widget.editor.resize(page, scale);
+                  },
                   onCopySpice: _copySpice,
                   onDone: widget.onDone,
                 ),
@@ -141,42 +145,59 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
     final page = editor.page;
     if (page == null || editor.isDragging) return null;
 
-    final component = page.circuit.componentById(editor.selectedComponent);
+    final circuit = page.circuit;
+    final component = editor.selectedComponent, label = editor.selectedLabel;
     final wire = editor.selectedWire;
-    final route = page.circuitLayout.routes[wire];
+    if (editor.selection.isEmpty) return null;
 
-    final Rect? anchor;
+    final area = wire == null
+        ? CircuitGeometry.boundsOfItems(circuit, editor.selection)?.inflate(8)
+        : Rect.fromCircle(center: CircuitGeometry.middleOf(wire), radius: 12);
+    if (area == null) return null;
+    final anchor = _toScene(
+      CircuitGeometry.scaleRect(area, circuit.scale),
+      page,
+      canvasWidth,
+    );
+
     final Widget popover;
     if (component != null) {
-      // This includes the label above it
-      anchor = _toScene(
-        CircuitGeometry.boundsOf(component).inflate(28),
-        page,
-        canvasWidth,
-      );
+      // Its designator can change while it's being typed, but not its place in
+      // the list
+      final index = circuit.components.indexOf(component);
       popover = CircuitComponentPopover(
         // So that each component gets its own text fields
-        key: ValueKey((page, component.id)),
+        key: ValueKey((page, index)),
         component: component,
-        onChanged: (changed, field) => editor.changeComponent(
+        onChanged: (changed, [field]) => editor.changeComponent(
           changed,
-          mergeKey: '$field of ${component.id}',
+          mergeKey: field == null ? null : '$field of $index',
         ),
-        onRotate: editor.rotateSelected,
+        onRename: (name) =>
+            editor.renameSelected(name, mergeKey: 'name of $index'),
+        onDuplicate: editor.duplicateSelected,
         onDelete: editor.deleteSelected,
       );
-    } else if (wire != null && route != null) {
-      anchor = _toScene(
-        Rect.fromCircle(center: CircuitGeometry.middleOf(route), radius: 8),
-        page,
-        canvasWidth,
+    } else if (label != null) {
+      popover = CircuitLabelPopover(
+        key: ValueKey((page, label.id)),
+        label: label,
+        onChanged: editor.changeSelectedLabel,
+        onDelete: editor.deleteSelected,
       );
-      popover = CircuitNodePopover(
-        name: page.circuit.nodeNames[wire.a]!,
-        onDeleteWire: editor.deleteSelected,
+    } else if (wire != null) {
+      popover = CircuitSelectionPopover(
+        title: circuit.nodeOfWire(wire.id)?.name ?? 'Not connected',
+        deleteTooltip: 'Delete wire',
+        onDelete: editor.deleteSelected,
       );
     } else {
-      return null;
+      popover = CircuitSelectionPopover(
+        title: '${editor.selection.length} selected',
+        deleteTooltip: 'Delete selected',
+        onDuplicate: editor.duplicateSelected,
+        onDelete: editor.deleteSelected,
+      );
     }
     if (anchor == null) return null;
 
@@ -200,7 +221,16 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
     final hint = switch (null) {
       _ when _message != null => _message!,
       _ when editor.armed != null =>
-        'Tap the page to place: ${editor.armed!.label}',
+        editor.armed!.isStraight
+            ? '${editor.armed!.label}: tap the page, or drag to draw it at '
+                  'any angle'
+            : '${editor.armed!.label}: tap the page to place it',
+      _ when editor.tool != null && editor.wireStart != null =>
+        'Tap the next point, or tap the same point again to stop',
+      _ when editor.tool != null => editor.tool!.hint,
+      _ when editor.selection.length > 1 => 'Drag to move them together',
+      _ when editor.selectedWire != null =>
+        'Drag the wire or its corners to change its shape',
       _ when editor.wireStart != null => 'Tap another terminal to connect it',
       _ when circuit == null || circuit.isEmpty =>
         'Tap a part, then tap the page',

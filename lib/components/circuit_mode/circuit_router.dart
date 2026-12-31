@@ -3,14 +3,8 @@ import 'dart:math';
 import 'package:collection/collection.dart';
 import 'package:saber/components/circuit_mode/circuit_models.dart';
 
-/// Where the wires of a circuit go.
-class const CircuitLayout({
-  /// The corners of each wire, including its ends.
-  final Map<CircuitWire, List<GridPoint>> routes = const {},
-
-  /// Where three or more parts of the same node meet.
-  final Set<GridPoint> junctions = const {},
-}) {
+/// Finds a way for a new wire.
+abstract class CircuitRouter {
   static const _directions = [
     (x: 1, y: 0),
     (x: 0, y: 1),
@@ -28,95 +22,60 @@ class const CircuitLayout({
   /// How far a wire can go outside the box around its ends.
   static const _margin = 10;
 
-  /// Finds a path for every wire.
+  /// The corners of a square line between two terminals, including its ends.
   ///
-  /// Wires go around components. They can cross wires of other nodes, but don't
+  /// It goes around components. It can cross wires of other nodes, but doesn't
   /// run along them or touch their corners, since that would look connected.
-  ///
-  /// The paths in [keep] aren't changed.
-  factory route(
-    CircuitDocument document, {
-    Map<CircuitWire, List<GridPoint>> keep = const {},
-  }) {
+  static List<GridPoint> route(
+    CircuitDocument document,
+    GridPoint start,
+    GridPoint end,
+  ) {
+    // The new wire is part of the nodes at both of its ends
+    const ownNode = '';
+    final joined = {
+      for (final MapEntry(key: terminal, value: point)
+          in document.terminalPoints.entries)
+        if (point == start || point == end) document.nodeNames[terminal]!,
+    };
+    String nodeOf(String? name) =>
+        name == null || !joined.contains(name) ? name ?? 'loose' : ownNode;
+
     final bodies = {
-      for (final component in document.components)
-        for (final point in component.type.body) component.toGrid(point),
+      for (final component in document.components) ...component.bodyPoints,
     };
     final terminals = {
       for (final MapEntry(:key, :value) in document.terminalPoints.entries)
-        value: document.nodeNames[key]!,
+        value: nodeOf(document.nodeNames[key]),
     };
     final wiresAt = <GridPoint, List<({String node, int axes})>>{};
-
-    void register(List<GridPoint> corners, String node) {
-      for (final (i, corner) in corners.indexed) {
-        wiresAt.putIfAbsent(corner, () => []).add((
-          node: node,
-          axes: _horizontal | _vertical,
-        ));
-        if (i == 0) continue;
-        final points = _between(corners[i - 1], corner);
-        final axes = corner.y == corners[i - 1].y ? _horizontal : _vertical;
-        for (final point in points)
-          wiresAt.putIfAbsent(point, () => []).add((node: node, axes: axes));
-      }
-    }
-
-    String nodeOf(CircuitWire wire) => document.nodeNames[wire.a]!;
-
-    for (final wire in document.wires)
-      if (keep[wire] case final route?) register(route, nodeOf(wire));
-
-    final routes = <CircuitWire, List<GridPoint>>{};
     for (final wire in document.wires) {
-      var route = keep[wire];
-      if (route == null) {
-        final start = document.terminalPoints[wire.a]!;
-        final end = document.terminalPoints[wire.b]!;
-        final node = nodeOf(wire);
-        List<GridPoint>? search({required bool avoidWires}) => _search(
-          start,
-          end,
-          node: node,
-          bodies: bodies,
-          terminals: terminals,
-          wiresAt: avoidWires ? wiresAt : const {},
-        );
-        route =
-            search(avoidWires: true) ??
-            search(avoidWires: false) ??
-            _corners([start, (x: end.x, y: start.y), end]);
-        register(route, node);
+      final node = nodeOf(document.nodeOfWire(wire.id)?.name);
+      for (var i = 1; i < wire.points.length; ++i) {
+        final a = wire.points[i - 1], b = wire.points[i];
+        for (final point in CircuitWire.pointsBetween(a, b))
+          wiresAt.putIfAbsent(point, () => []).add((
+            node: node,
+            axes: point == a || point == b || a.x != b.x && a.y != b.y
+                ? _horizontal | _vertical
+                : a.y == b.y
+                ? _horizontal
+                : _vertical,
+          ));
       }
-      routes[wire] = route;
     }
 
-    return CircuitLayout(
-      routes: routes,
-      junctions: _findJunctions(document, routes),
+    List<GridPoint>? search({required bool avoidWires}) => _search(
+      start,
+      end,
+      node: ownNode,
+      bodies: bodies,
+      terminals: terminals,
+      wiresAt: avoidWires ? wiresAt : const {},
     );
-  }
-
-  /// The points of a straight line, without its ends.
-  static Iterable<GridPoint> _between(GridPoint a, GridPoint b) sync* {
-    final dx = (b.x - a.x).sign, dy = (b.y - a.y).sign;
-    final length = (b.x - a.x).abs() + (b.y - a.y).abs();
-    for (var i = 1; i < length; ++i) yield (x: a.x + dx * i, y: a.y + dy * i);
-  }
-
-  /// Leaves out the points where a path goes straight on.
-  static List<GridPoint> _corners(List<GridPoint> path) {
-    final corners = <GridPoint>[];
-    for (final point in path) {
-      if (corners.isNotEmpty && corners.last == point) continue;
-      if (corners.length >= 2) {
-        final a = corners[corners.length - 2], b = corners.last;
-        if (a.x == b.x && b.x == point.x || a.y == b.y && b.y == point.y)
-          corners.removeLast();
-      }
-      corners.add(point);
-    }
-    return corners;
+    return search(avoidWires: true) ??
+        search(avoidWires: false) ??
+        CircuitWire.squareLine(start, end, isHorizontalFirst: true);
   }
 
   /// An A* search. A state is a point and the direction it was entered in.
@@ -163,7 +122,7 @@ class const CircuitLayout({
         final path = <GridPoint>[];
         for (int? from = state; from != null; from = previous[from])
           path.add(pointOf(from));
-        return _corners(path.reversed.toList());
+        return CircuitWire.simplify(path.reversed.toList());
       }
 
       final isCrossing =
@@ -202,41 +161,5 @@ class const CircuitLayout({
       }
     }
     return null;
-  }
-
-  static Set<GridPoint> _findJunctions(
-    CircuitDocument document,
-    Map<CircuitWire, List<GridPoint>> routes,
-  ) {
-    /// The points next to each point that it has a wire to.
-    final arms = <(String, GridPoint), Set<GridPoint>>{};
-    for (final MapEntry(key: wire, value: corners) in routes.entries) {
-      final node = document.nodeNames[wire.a]!;
-      for (var i = 1; i < corners.length; ++i) {
-        final points = [
-          corners[i - 1],
-          ..._between(corners[i - 1], corners[i]),
-          corners[i],
-        ];
-        for (var j = 1; j < points.length; ++j) {
-          arms.putIfAbsent((node, points[j]), () => {}).add(points[j - 1]);
-          arms.putIfAbsent((node, points[j - 1]), () => {}).add(points[j]);
-        }
-      }
-    }
-
-    final leads = <(String, GridPoint), int>{};
-    for (final MapEntry(key: terminal, value: point)
-        in document.terminalPoints.entries)
-      leads.update(
-        (document.nodeNames[terminal]!, point),
-        (count) => count + 1,
-        ifAbsent: () => 1,
-      );
-
-    return {
-      for (final key in {...arms.keys, ...leads.keys})
-        if ((arms[key]?.length ?? 0) + (leads[key] ?? 0) >= 3) key.$2,
-    };
   }
 }
