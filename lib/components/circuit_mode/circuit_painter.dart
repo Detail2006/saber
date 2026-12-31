@@ -76,10 +76,7 @@ abstract class CircuitGeometry {
     .currentSource ||
     .dependentVoltage ||
     .dependentCurrent => const Rect.fromLTRB(-20, -20, 20, 20),
-    .npn ||
-    .pnp ||
-    .nmos ||
-    .pmos => const Rect.fromLTRB(-16, -22, 22, 22),
+    .npn || .pnp || .nmos || .pmos => const Rect.fromLTRB(-16, -22, 22, 22),
     .opAmp => const Rect.fromLTRB(-40, -40, 40, 40),
     .ground => const Rect.fromLTRB(-12, 8, 12, 24),
     .positiveSupply => const Rect.fromLTRB(-7, -16, 7, 4),
@@ -128,9 +125,9 @@ abstract class CircuitGeometry {
   }
 
   /// The whole symbol with its leads, on the page.
-  static Rect boundsOf(CircuitComponent component) => bodyOf(
-    component,
-  ).expandToInclude(_around(component.terminalPoints.map(toPage)));
+  static Rect boundsOf(CircuitComponent component) =>
+      bodyOf(component)
+          .expandToInclude(_around(component.terminalPoints.map(toPage)));
 
   static const labelSize = 15.0;
   static const _lineHeight = labelSize * 1.15;
@@ -633,16 +630,8 @@ class CircuitPainter extends CustomPainter {
     if (area.longestSide > 8000) return;
     const step = CircuitGeometry.gridSize;
     final points = <double>[];
-    for (
-      var x = (area.left / step).ceil() * step;
-      x <= area.right;
-      x += step
-    )
-      for (
-        var y = (area.top / step).ceil() * step;
-        y <= area.bottom;
-        y += step
-      )
+    for (var x = (area.left / step).ceil() * step; x <= area.right; x += step)
+      for (var y = (area.top / step).ceil() * step; y <= area.bottom; y += step)
         points
           ..add(x)
           ..add(y);
@@ -708,9 +697,8 @@ class CircuitPainter extends CustomPainter {
       canvas,
       type,
       paint,
-      length:
-          (CircuitGeometry.toPage(component.terminalPoints.first) - center)
-              .distance,
+      length: (CircuitGeometry.toPage(component.terminalPoints.first) - center)
+          .distance,
     );
     canvas.restore();
     _paintSigns(

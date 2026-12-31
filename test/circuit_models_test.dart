@@ -378,9 +378,10 @@ void main() {
 
   group('wires', () {
     /// R1 from (0, 0) to (4, 0), and R2 from (10, 6) to (14, 6)
-    final resistors = CircuitDocument()
-        .add(.resistor, (x: 2, y: 0))
-        .add(.resistor, (x: 12, y: 6));
+    final resistors = CircuitDocument().add(.resistor, (x: 2, y: 0)).add(
+      .resistor,
+      (x: 12, y: 6),
+    );
     bool isConnected(CircuitDocument document) =>
         document.nodeNames[_terminal('R1', 1)] ==
         document.nodeNames[_terminal('R2', 0)];
@@ -393,15 +394,19 @@ void main() {
     });
 
     test('only connect where one ends', () {
-      final crossing = resistors
-          .addWire([(x: 4, y: 0), (x: 9, y: 0)])
-          .addWire([(x: 6, y: -3), (x: 6, y: 9), (x: 10, y: 6)]);
+      final crossing = resistors.addWire([(x: 4, y: 0), (x: 9, y: 0)]).addWire([
+        (x: 6, y: -3),
+        (x: 6, y: 9),
+        (x: 10, y: 6),
+      ]);
       expect(isConnected(crossing), isFalse);
       expect(crossing.junctions, isEmpty);
 
-      final joined = resistors
-          .addWire([(x: 4, y: 0), (x: 9, y: 0)])
-          .addWire([(x: 6, y: 0), (x: 6, y: 6), (x: 10, y: 6)]);
+      final joined = resistors.addWire([(x: 4, y: 0), (x: 9, y: 0)]).addWire([
+        (x: 6, y: 0),
+        (x: 6, y: 6),
+        (x: 10, y: 6),
+      ]);
       expect(isConnected(joined), isTrue);
       expect(joined.junctions, {(x: 6, y: 0)});
       expect(joined.looseEnds, {(x: 9, y: 0)});
@@ -552,11 +557,7 @@ void main() {
           .components
           .single
           .copyWith(isMirrored: true);
-      expect(part.terminalPoints, [
-        (x: 4, y: 3),
-        (x: 7, y: 5),
-        (x: 4, y: 7),
-      ]);
+      expect(part.terminalPoints, [(x: 4, y: 3), (x: 7, y: 5), (x: 4, y: 7)]);
     });
 
     test('can be renamed, but not to a name that is taken', () {
@@ -577,9 +578,10 @@ void main() {
     });
 
     test('supplies have one voltage', () {
-      var document = CircuitDocument()
-          .add(.positiveSupply, (x: 5, y: 5))
-          .add(.positiveSupply, (x: 15, y: 5));
+      var document = CircuitDocument().add(.positiveSupply, (x: 5, y: 5)).add(
+        .positiveSupply,
+        (x: 15, y: 5),
+      );
       expect(document.nodes.single.name, 'VCC');
       document = document.update(document.components.last.copyWith(value: 9));
       expect(document.components.map((part) => part.value), [9, 9]);

@@ -1263,8 +1263,7 @@ class CircuitDocument({
   /// Adds a wire that finds its own way between two terminals.
   CircuitDocument connect(CircuitTerminal a, CircuitTerminal b) {
     final from = terminalPoints[a]!, to = terminalPoints[b]!;
-    if (from == to ||
-        wires.any((wire) => wire.isEnd(from) && wire.isEnd(to)))
+    if (from == to || wires.any((wire) => wire.isEnd(from) && wire.isEnd(to)))
       return this;
     return addWire(CircuitRouter.route(this, from, to));
   }
@@ -1278,11 +1277,10 @@ class CircuitDocument({
     for (var side = 0; side < 2; ++side) {
       final end = path.last;
       final here = wires.where((wire) => wire.contains(end)).toList();
-      if (here case [
-        final wire,
-      ] when wire.isEnd(end) &&
-          !merged.contains(wire) &&
-          !_terminalPlaces.contains(end)) {
+      if (here case [final wire]
+          when wire.isEnd(end) &&
+              !merged.contains(wire) &&
+              !_terminalPlaces.contains(end)) {
         merged.add(wire);
         path = [
           ...path,
@@ -1390,9 +1388,7 @@ class CircuitDocument({
                   ? groundName
                   : nodeOf(component, 1),
               if (component.type.prefix == 'Q' || component.type.prefix == 'M')
-                'terminals': [
-                  for (var i = 0; i < 3; ++i) nodeOf(component, i),
-                ],
+                'terminals': [for (var i = 0; i < 3; ++i) nodeOf(component, i)],
               if (component.note.isNotEmpty) 'note': component.note,
               if (component.type == .opAmp) 'inverting': nodeOf(component, 2),
               if (component.type == .acSource) ...{
@@ -1497,9 +1493,9 @@ class CircuitDocument({
         case .npn || .pnp:
           models.add('.model Q${type.code} ${type.code}');
           // A note like 3X is how much bigger the transistor is
-          final area = RegExp(
-            r'^(\d*\.?\d+)\s*[xX×]$',
-          ).firstMatch(component.note.trim())?.group(1);
+          final area = RegExp(r'^(\d*\.?\d+)\s*[xX×]$')
+              .firstMatch(component.note.trim())
+              ?.group(1);
           lines.add(['$id $nodes Q${type.code}', ?area].join(' '));
         case .nmos || .pmos:
           models.add('.model M${type.code} ${type.code}');

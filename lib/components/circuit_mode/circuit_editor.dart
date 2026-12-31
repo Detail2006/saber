@@ -17,25 +17,20 @@ typedef OnCircuitEdit = void Function(
 });
 
 /// What touches do in Circuit Mode, other than placing a part.
-enum CircuitTool({
-  required final String title,
-  required final String hint,
-}) {
+enum CircuitTool({required final String title, required final String hint}) {
   select(
     title: 'Select an area',
     hint: 'Drag around parts to select them together',
   ),
 
   /// Wires with square corners.
-  wire(
-    title: 'Wire',
-    hint: 'Drag to draw a wire, or tap from point to point',
-  ),
+  wire(title: 'Wire', hint: 'Drag to draw a wire, or tap from point to point'),
 
   /// Wires at any angle.
   diagonalWire(
     title: 'Diagonal wire',
-    hint: 'Drag to draw a straight line at any angle, or tap from point to point',
+    hint:
+        'Drag to draw a straight line at any angle, or tap from point to point',
   ),
   label(
     title: 'Label',
@@ -347,28 +342,21 @@ class CircuitEditor extends ChangeNotifier {
         }
         final line = CircuitGeometry.closestLine(start, wire);
         if (line.distance <= _touchRadius / scale)
-          return (point) => _preview = circuit.moveLine(
-            wire.id,
-            line.index,
-            offsetTo(point),
-          );
+          return (point) =>
+              _preview = circuit.moveLine(wire.id, line.index, offsetTo(point));
       }
     }
 
     final hit = _hitTest(page, start, scale);
     if (page == _page && _selection.length > 1 && _selection.contains(hit.id)) {
       final ids = _selection;
-      return (point) => _preview = circuit.move(
-        ids,
-        _keepOnPage(page, ids, offsetTo(point)),
-      );
+      return (point) =>
+          _preview = circuit.move(ids, _keepOnPage(page, ids, offsetTo(point)));
     }
     if (hit.component?.id ?? hit.label?.id case final id?)
       return (point) {
         _clearSelection();
-        _preview = circuit.move({
-          id,
-        }, _keepOnPage(page, {id}, offsetTo(point)));
+        _preview = circuit.move({id}, _keepOnPage(page, {id}, offsetTo(point)));
       };
     if (hit.terminal case final terminal?) {
       _dragStart = circuit.terminalPoints[terminal];

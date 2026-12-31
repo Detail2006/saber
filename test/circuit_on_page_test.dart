@@ -164,10 +164,7 @@ void main() {
 
     await _choose(tester, .diagonalWire);
     await _drag(tester, state, (x: 10, y: 8), (x: 17, y: 13));
-    expect(page.circuit.wires.single.points, [
-      (x: 10, y: 8),
-      (x: 17, y: 13),
-    ]);
+    expect(page.circuit.wires.single.points, [(x: 10, y: 8), (x: 17, y: 13)]);
 
     await _choose(tester, .wire);
     await _drag(tester, state, (x: 22, y: 8), (x: 30, y: 13));

@@ -134,7 +134,9 @@ class CircuitDock extends StatelessWidget {
       isSelected: type == editor.armed,
       onPressed: () => editor.arm(type),
     );
-    Widget groupButton(({String label, List<CircuitComponentType> types}) group) {
+    Widget groupButton(
+      ({String label, List<CircuitComponentType> types}) group,
+    ) {
       final armed = editor.armed;
       return _GroupButton(
         label: group.label,
