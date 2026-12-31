@@ -158,20 +158,16 @@ class _SettingsPageState extends State<SettingsPage> {
           SliverPadding(
             padding: const .only(bottom: 8),
             sliver: SliverAppBar(
-              collapsedHeight: kToolbarHeight,
-              expandedHeight: platform.isMaterialNative ? 200 : null,
               pinned: true,
-              scrolledUnderElevation: 1,
-              flexibleSpace: FlexibleSpaceBar(
-                title: Text(
-                  t.home.titles.settings,
-                  style: TextStyle(color: colorScheme.onSurface),
-                ),
-                centerTitle: false,
-                titlePadding: const EdgeInsetsDirectional.only(
-                  start: 16,
-                  bottom: 16,
-                ),
+              toolbarHeight: 72,
+              titleSpacing: 24,
+              automaticallyImplyLeading: false,
+              shape: const Border(),
+              title: Text(
+                t.home.titles.settings,
+                style: TextTheme.of(
+                  context,
+                ).headlineMedium?.copyWith(fontWeight: .w700),
               ),
               actions: [
                 if (UpdateManager.status.value != .upToDate)

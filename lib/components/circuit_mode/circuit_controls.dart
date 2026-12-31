@@ -80,20 +80,18 @@ class CircuitDock extends StatelessWidget {
     super.key,
     required this.armed,
     required this.onArm,
-    required this.onUndo,
-    required this.onRedo,
-    required this.onFit,
     required this.onCopySpice,
+    required this.onDone,
   });
 
   /// The space that the dock takes at the bottom, with its margin.
   static const height = 56.0 + margin * 2;
   static const margin = 12.0;
 
-  /// The part that the next tap on the grid places.
+  /// The part that the next tap on a page places.
   final CircuitComponentType? armed;
   final ValueChanged<CircuitComponentType> onArm;
-  final VoidCallback? onUndo, onRedo, onFit, onCopySpice;
+  final VoidCallback onCopySpice, onDone;
 
   @override
   Widget build(BuildContext context) {
@@ -102,17 +100,6 @@ class CircuitDock extends StatelessWidget {
       child: Row(
         mainAxisSize: .min,
         children: [
-          CircuitIconButton(
-            tooltip: 'Undo circuit edit',
-            icon: const Icon(Icons.undo),
-            onPressed: onUndo,
-          ),
-          CircuitIconButton(
-            tooltip: 'Redo circuit edit',
-            icon: const Icon(Icons.redo),
-            onPressed: onRedo,
-          ),
-          divider,
           for (final type in CircuitComponentType.values)
             CircuitIconButton(
               tooltip: type.label,
@@ -122,14 +109,14 @@ class CircuitDock extends StatelessWidget {
             ),
           divider,
           CircuitIconButton(
-            tooltip: 'Fit to view',
-            icon: const Icon(Icons.fit_screen),
-            onPressed: onFit,
-          ),
-          CircuitIconButton(
             tooltip: 'Copy SPICE netlist',
             icon: const Icon(Icons.copy),
             onPressed: onCopySpice,
+          ),
+          CircuitIconButton(
+            tooltip: 'Done',
+            icon: const Icon(Icons.check),
+            onPressed: onDone,
           ),
         ],
       ),
@@ -378,7 +365,7 @@ class CircuitPopoverLayout extends SingleChildLayoutDelegate {
     required this.bottomInset,
   }) : super(relayout: transformation);
 
-  /// What the popover is about, on the board.
+  /// What the popover is about, on the canvas before it's transformed.
   final Rect anchor;
   final TransformationController transformation;
 

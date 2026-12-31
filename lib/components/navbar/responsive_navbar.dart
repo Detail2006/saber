@@ -3,8 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path_to_regexp/path_to_regexp.dart';
 import 'package:saber/components/navbar/bottom_navbar.dart';
-import 'package:saber/components/navbar/left_navbar.dart';
-import 'package:saber/components/navbar/top_adwaita_navbar.dart';
+import 'package:saber/components/navbar/library_sidebar.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/pages/home/home.dart';
@@ -20,7 +19,13 @@ class ResponsiveNavbar extends HookWidget {
   static var isLargeScreen = true;
 
   void onDestinationSelected(BuildContext context, int index) {
-    if (index == selectedIndex) return;
+    if (index == selectedIndex) {
+      // Go back to the top of the library if a folder is open
+      final path = HomeRoutes.routes[index].path;
+      if (GoRouter.maybeOf(context)?.state.uri.toString() != path)
+        context.go(path);
+      return;
+    }
     final routes = HomeRoutes.routes;
 
     // if leaving whiteboard, check if saved
@@ -61,22 +66,13 @@ class ResponsiveNavbar extends HookWidget {
       },
     );
 
-    if (isLargeScreen && theme.platform == .linux) {
-      return Scaffold(
-        appBar: TopAdwaitaNavbar(
-          selectedIndex: selectedIndex,
-          onDestinationSelected: (i) => onDestinationSelected(context, i),
-        ),
-        body: body,
-      );
-    }
-
     if (isLargeScreen) {
       return Scaffold(
         body: Row(
           crossAxisAlignment: .stretch,
           children: [
-            LeftNavbar(
+            LibrarySidebar(
+              isCompact: screenSize.width < 960,
               selectedIndex: selectedIndex,
               onDestinationSelected: (i) => onDestinationSelected(context, i),
             ),

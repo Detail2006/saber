@@ -25,7 +25,12 @@ import 'package:saber/components/canvas/canvas_gesture_detector.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/save_indicator.dart';
-import 'package:saber/components/circuit_mode/circuit_mode_overlay.dart';
+import 'package:saber/components/circuit_mode/circuit_editor.dart';
+import 'package:saber/components/circuit_mode/circuit_models.dart';
+import 'package:saber/components/circuit_mode/circuit_overlay.dart';
+import 'package:saber/components/circuit_mode/circuit_painter.dart';
+import 'package:saber/components/circuit_mode/circuit_router.dart';
+import 'package:saber/components/circuit_mode/circuit_store.dart';
 import 'package:saber/components/editor/read_only_banner.dart';
 import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/components/theming/adaptive_icon.dart';
@@ -44,6 +49,7 @@ import 'package:saber/data/editor/page.dart';
 import 'package:saber/data/extensions/axis_extensions.dart';
 import 'package:saber/data/extensions/change_notifier_extensions.dart';
 import 'package:saber/data/extensions/matrix4_extensions.dart';
+import 'package:saber/data/extensions/list_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/nextcloud/saber_syncer.dart';
 import 'package:saber/data/prefs.dart';
@@ -141,12 +147,88 @@ class EditorState extends State<Editor> {
     getNotePath: () => coreInfo.filePath + Editor.extension,
   );
 
-  /// Whether Circuit Mode is covering the canvas.
+  /// Whether touches on the pages edit their circuits.
   var _isCircuitMode = false;
 
-  /// The latest netlist from Circuit Mode,
-  /// or null if the circuit hasn't changed since the note was opened.
-  Map<String, dynamic>? latestNetlist;
+  late final _circuitEditor = CircuitEditor(onEdit: _onCircuitEdit);
+
+  void _onCircuitEdit(
+    EditorPage page,
+    CircuitDocument circuit, {
+    String? mergeKey,
+  }) {
+    final pageIndex = coreInfo.pages.indexOf(page);
+    if (pageIndex < 0 || coreInfo.readOnly || circuit == page.circuit) return;
+    final change = Change(previous: page.circuit, current: circuit);
+    setState(() {
+      page.circuit = circuit;
+      createPage(pageIndex);
+      history.recordCircuitChange(
+        HistoricCircuitChange(
+          pageIndex: pageIndex,
+          change: change,
+          mergeKey: mergeKey,
+        ),
+      );
+    });
+    autosaveAfterDelay();
+  }
+
+  /// Circuits used to be in their own file, separate from the pages.
+  /// This puts such a circuit on the last page, which is always blank.
+  Future<void> _importOldCircuit() async {
+    if (coreInfo.readOnly || _isWhiteboard) return;
+    final notePath = coreInfo.filePath + Editor.extension;
+
+    CircuitDocument? circuit;
+    try {
+      circuit = await CircuitStore.load(notePath);
+    } catch (e) {
+      log.warning('Could not read the old circuit: $e');
+      return;
+    }
+    if (!mounted || circuit == null || circuit.isEmpty) return;
+
+    const gridSize = CircuitGeometry.gridSize;
+    final bounds = CircuitGeometry.boundsOfCircuit(
+      circuit,
+      CircuitLayout.route(circuit),
+    )!;
+    final pageIndex = coreInfo.pages.length - 1;
+    final page = coreInfo.pages[pageIndex];
+    if (bounds.width > page.size.width - gridSize * 2 ||
+        bounds.height > page.size.height - gridSize * 2) {
+      log.warning('The old circuit is too big for a page');
+      _messenger?.showSnackBar(
+        const SnackBar(
+          content: Text(
+            "This note's old circuit is too big for a page, so it wasn't "
+            "added. It's still saved.",
+          ),
+        ),
+      );
+      return;
+    }
+
+    _onCircuitEdit(
+      page,
+      circuit.shift((
+        x: 2 - (bounds.left / gridSize).floor(),
+        y: 2 - (bounds.top / gridSize).floor(),
+      )),
+    );
+    await saveToFile();
+    if (!history.isCurrentStateSaved) return;
+    await FileManager.deleteFile(
+      notePath + CircuitStore.extension,
+      alsoDeleteAssets: false,
+    );
+    _messenger?.showSnackBar(
+      SnackBar(
+        content: Text("This note's circuit is now on page ${pageIndex + 1}."),
+      ),
+    );
+  }
 
   /// The width available to the canvas, which is smaller than the screen
   /// when a panel or a vertical toolbar is beside it.
@@ -267,6 +349,7 @@ class EditorState extends State<Editor> {
     }
 
     await _loadCoreInfo(filePath);
+    await _importOldCircuit();
 
     if (widget.pdfPath != null) {
       await importPdfFromFilePath(widget.pdfPath!);
@@ -349,18 +432,9 @@ class EditorState extends State<Editor> {
       KeyCode.shift,
       KeyCode.from(LogicalKeyboardKey.keyZ),
     ], inclusive: true);
-    // Circuit Mode covers the note, so don't change it behind the scenes
-    void undoIfVisible() {
-      if (!_isCircuitMode) undo();
-    }
-
-    void redoIfVisible() {
-      if (!_isCircuitMode) redo();
-    }
-
-    Keybinder.bind(_ctrlZ!, undoIfVisible);
-    Keybinder.bind(_ctrlY!, redoIfVisible);
-    Keybinder.bind(_ctrlShiftZ!, redoIfVisible);
+    Keybinder.bind(_ctrlZ!, undo);
+    Keybinder.bind(_ctrlY!, redo);
+    Keybinder.bind(_ctrlShiftZ!, redo);
   }
 
   void _removeKeybindings() {
@@ -447,6 +521,9 @@ class EditorState extends State<Editor> {
         for (final image in historic.images) {
           coreInfo.pages[image.pageIndex].images.remove(image);
         }
+        for (final pageIndex in historic.circuits.keys) {
+          coreInfo.pages[pageIndex].circuit = CircuitDocument();
+        }
         removeExcessPages();
 
       case (final HistoricDelete historic):
@@ -458,6 +535,11 @@ class EditorState extends State<Editor> {
           createPage(image.pageIndex);
           coreInfo.pages[image.pageIndex].images.add(image);
           image.newImage = true;
+        }
+        for (final MapEntry(key: pageIndex, value: circuit)
+            in historic.circuits.entries) {
+          createPage(pageIndex);
+          coreInfo.pages[pageIndex].circuit = circuit;
         }
 
       case (final HistoricPageDelete historic):
@@ -561,7 +643,13 @@ class EditorState extends State<Editor> {
 
       case (final HistoricBackgroundPatternChange historic):
         coreInfo.backgroundPattern = historic.change.previous;
+
+      case (final HistoricCircuitChange historic):
+        createPage(historic.pageIndex);
+        coreInfo.pages[historic.pageIndex].circuit = historic.change.previous;
+        removeExcessPages();
     }
+    _circuitEditor.onCircuitsChanged();
 
     if (historic is! HistoricMove) {
       Select.currentSelect.unselect();
@@ -606,6 +694,16 @@ class EditorState extends State<Editor> {
   bool isDrawGesture(ScaleStartDetails details) {
     if (coreInfo.readOnly) return false;
 
+    if (_isCircuitMode) {
+      // Two fingers zoom, and one moves a part, a wire or the note
+      _lastSeenPointerCountTimer?.cancel();
+      final wasZooming = lastSeenPointerCount >= 2;
+      lastSeenPointerCount = max(lastSeenPointerCount, details.pointerCount);
+      if (wasZooming || details.pointerCount >= 2) return false;
+      dragPageIndex = null;
+      return _circuitEditor.startDrag();
+    }
+
     CanvasImage.activeListener
         .notifyListenersPlease(); // un-select active image
 
@@ -646,6 +744,8 @@ class EditorState extends State<Editor> {
   static const changePageThreshold = 50.0;
 
   void onDrawStart(ScaleStartDetails details) {
+    if (_circuitEditor.isDragging) return;
+
     final page = coreInfo.pages[dragPageIndex!];
     final position = page.renderBox!.globalToLocal(details.focalPoint);
     history.canRedo = false;
@@ -691,6 +791,13 @@ class EditorState extends State<Editor> {
   }
 
   void onDrawUpdate(ScaleUpdateDetails details) {
+    if (_circuitEditor.isDragging) {
+      final renderBox = _circuitEditor.page?.renderBox;
+      if (renderBox != null)
+        _circuitEditor.updateDrag(renderBox.globalToLocal(details.focalPoint));
+      return;
+    }
+
     if (dragPageIndex == null) {
       return;
     }
@@ -843,6 +950,11 @@ class EditorState extends State<Editor> {
   }
 
   void onDrawEnd(ScaleEndDetails details) {
+    if (_circuitEditor.isDragging) {
+      _circuitEditor.endDrag();
+      return;
+    }
+
     if (dragPageIndex == null) {
       return;
     }
@@ -1583,11 +1695,15 @@ class EditorState extends State<Editor> {
   void _setCircuitMode(bool isCircuitMode) {
     if (_isCircuitMode == isCircuitMode) return;
     // Don't let the keyboard edit the text underneath
-    if (isCircuitMode) FocusManager.instance.primaryFocus?.unfocus();
+    if (isCircuitMode) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      Select.currentSelect.unselect();
+    }
+    _circuitEditor.reset();
     setState(() => _isCircuitMode = isCircuitMode);
   }
 
-  /// Floats the [toolbar] over the [canvas] and the Circuit Mode overlay.
+  /// Floats the [toolbar] and the Circuit Mode controls over the [canvas].
   Widget _withToolbar({
     required Widget canvas,
     required Widget toolbar,
@@ -1614,10 +1730,6 @@ class EditorState extends State<Editor> {
         ? EdgeInsets.zero
         : toolbarInsets;
 
-    final notePath = coreInfo.filePath.isEmpty
-        ? null
-        : coreInfo.filePath + Editor.extension;
-
     return Stack(
       children: [
         Positioned.fill(
@@ -1626,32 +1738,16 @@ class EditorState extends State<Editor> {
         Positioned.fill(
           child: Padding(
             padding: toolbarInsets,
-            child: CircuitModeOverlay(
-              key: ValueKey(notePath),
+            child: CircuitOverlay(
               isActive: _isCircuitMode,
-              notePath: notePath,
-              onNetlistChanged: (netlist) => latestNetlist = netlist,
+              editor: _circuitEditor,
+              pages: coreInfo.pages,
+              getCurrentPage: () => coreInfo.pages.getOrNull(currentPageIndex),
+              transformation: _transformationController,
+              onDone: () => _setCircuitMode(false),
             ),
           ),
         ),
-        if (_isCircuitMode && extent > 0)
-          // Cover the rest of the canvas so it can't be drawn on
-          Positioned.fill(
-            child: Align(
-              alignment: alignment,
-              child: SizedBox(
-                width: toolbarAlignment.axis == .horizontal
-                    ? extent
-                    : double.infinity,
-                height: toolbarAlignment.axis == .vertical
-                    ? extent
-                    : double.infinity,
-                child: ColoredBox(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                ),
-              ),
-            ),
-          ),
         Positioned.fill(
           child: Align(alignment: alignment, child: toolbar),
         ),
@@ -1772,8 +1868,9 @@ class EditorState extends State<Editor> {
           }
 
           currentTool = tool;
-          // Tools are used on the note, not the circuit
+          // Choosing a pen goes back to writing
           _isCircuitMode = false;
+          _circuitEditor.reset();
 
           if (tool is Highlighter) {
             Highlighter.currentHighlighter = tool;
@@ -1889,6 +1986,7 @@ class EditorState extends State<Editor> {
         toggleTextEditing: () => setState(() {
           final wasCircuitMode = _isCircuitMode;
           _isCircuitMode = false;
+          _circuitEditor.reset();
           if (currentTool == Tool.textEditing && !wasCircuitMode) {
             currentTool = Pen.currentPen;
             for (final page in coreInfo.pages) {
@@ -1921,6 +2019,8 @@ class EditorState extends State<Editor> {
         exportAsPng: exportAsPng,
         isCircuitMode: _isCircuitMode,
         toggleCircuitMode: () => _setCircuitMode(!_isCircuitMode),
+        moveToolbar: (side) =>
+            setState(() => stows.editorToolbarAlignment.value = side),
       ),
     );
 
@@ -2231,6 +2331,7 @@ class EditorState extends State<Editor> {
             },
       currentTool: currentTool,
       currentScale: _transformationController.value.approxScale,
+      circuitEditor: _isCircuitMode ? _circuitEditor : null,
     );
   }
 
@@ -2302,11 +2403,19 @@ class EditorState extends State<Editor> {
     setState(() {
       final removedStrokes = page.strokes.toList();
       final removedImages = page.images.toList();
+      final removedCircuits = {
+        if (!page.circuit.isEmpty) pageIndex: page.circuit,
+      };
       page.strokes.clear();
       page.images.clear();
+      page.circuit = CircuitDocument();
       removeExcessPages();
       history.recordChange(
-        HistoricDelete(strokes: removedStrokes, images: removedImages),
+        HistoricDelete(
+          strokes: removedStrokes,
+          images: removedImages,
+          circuits: removedCircuits,
+        ),
       );
       autosaveAfterDelay();
     });
@@ -2317,15 +2426,22 @@ class EditorState extends State<Editor> {
     setState(() {
       final removedStrokes = <Stroke>[];
       final removedImages = <EditorImage>[];
-      for (final page in coreInfo.pages) {
+      final removedCircuits = <int, CircuitDocument>{};
+      for (final (pageIndex, page) in coreInfo.pages.indexed) {
         removedStrokes.addAll(page.strokes);
         removedImages.addAll(page.images);
+        if (!page.circuit.isEmpty) removedCircuits[pageIndex] = page.circuit;
         page.strokes.clear();
         page.images.clear();
+        page.circuit = CircuitDocument();
       }
       removeExcessPages();
       history.recordChange(
-        HistoricDelete(strokes: removedStrokes, images: removedImages),
+        HistoricDelete(
+          strokes: removedStrokes,
+          images: removedImages,
+          circuits: removedCircuits,
+        ),
       );
     });
     autosaveAfterDelay();
@@ -2401,6 +2517,7 @@ class EditorState extends State<Editor> {
   void dispose() {
     unawaited(_cleanUpAsync());
     _lectureRecorder.dispose();
+    _circuitEditor.dispose();
 
     DynamicMaterialApp.removeFullscreenListener(_setState);
 

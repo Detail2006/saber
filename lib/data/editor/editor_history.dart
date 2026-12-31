@@ -2,6 +2,7 @@ import 'package:flutter_quill/flutter_quill.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/components/circuit_mode/circuit_models.dart';
 import 'package:saber/data/editor/page.dart';
 import 'package:sbn/canvas_background_pattern.dart';
 import 'package:sbn/change.dart';
@@ -86,6 +87,27 @@ class EditorHistory {
     _isRedoPossible = false;
   }
 
+  /// Records a change to a circuit. If the last change was to the same thing,
+  /// e.g. another digit of a value, they become a single change.
+  void recordCircuitChange(HistoricCircuitChange item) {
+    final last = _past.lastOrNull;
+    if (item.mergeKey != null &&
+        last is HistoricCircuitChange &&
+        last.mergeKey == item.mergeKey &&
+        last.pageIndex == item.pageIndex) {
+      _past.removeLast();
+      item = HistoricCircuitChange(
+        pageIndex: item.pageIndex,
+        change: Change(
+          previous: last.change.previous,
+          current: item.change.current,
+        ),
+        mergeKey: item.mergeKey,
+      );
+    }
+    recordChange(item);
+  }
+
   /// Marks the last change as saved to disk.
   /// This does not modify the history stacks, but allows us to know
   /// whether the current state is saved or not.
@@ -155,18 +177,26 @@ sealed class Historic {
 class const HistoricAdd({
   required final List<Stroke> strokes,
   required final List<EditorImage> images,
+
+  /// The circuits that were added, by page index.
+  final Map<int, CircuitDocument> circuits = const {},
 }) extends Historic {
   @override
-  HistoricDelete reverse() => .new(strokes: strokes, images: images);
+  HistoricDelete reverse() =>
+      .new(strokes: strokes, images: images, circuits: circuits);
 }
 
 /// A stroke or image was erased/deleted.
 class const HistoricDelete({
   required final List<Stroke> strokes,
   required final List<EditorImage> images,
+
+  /// The circuits that were deleted, by page index.
+  final Map<int, CircuitDocument> circuits = const {},
 }) extends Historic {
   @override
-  HistoricAdd reverse() => .new(strokes: strokes, images: images);
+  HistoricAdd reverse() =>
+      .new(strokes: strokes, images: images, circuits: circuits);
 }
 
 /// A stroke or image was moved.
@@ -272,5 +302,18 @@ class const HistoricBackgroundPatternChange({
 }) extends Historic {
   @override
   HistoricBackgroundPatternChange reverse() =>
+      .new(pageIndex: pageIndex, change: change.reverse());
+}
+
+/// The circuit on a page was changed.
+class const HistoricCircuitChange({
+  required final int pageIndex,
+  required final Change<CircuitDocument> change,
+
+  /// See [EditorHistory.recordCircuitChange].
+  final String? mergeKey,
+}) extends Historic {
+  @override
+  HistoricCircuitChange reverse() =>
       .new(pageIndex: pageIndex, change: change.reverse());
 }

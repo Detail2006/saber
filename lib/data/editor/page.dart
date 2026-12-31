@@ -1,9 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 import 'dart:ui' show FragmentShader;
 
+import 'package:collection/collection.dart';
 import 'package:flutter_quill/flutter_quill.dart';
+import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/canvas/_asset_cache.dart';
 import 'package:saber/components/canvas/_circle_stroke.dart';
@@ -12,6 +15,9 @@ import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
 import 'package:saber/components/canvas/inner_canvas.dart';
 import 'package:saber/components/canvas/pencil_shader.dart';
+import 'package:saber/components/circuit_mode/circuit_models.dart';
+import 'package:saber/components/circuit_mode/circuit_painter.dart';
+import 'package:saber/components/circuit_mode/circuit_router.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/tools/laser_pointer.dart';
 import 'package:sbn/has_size.dart';
@@ -56,6 +62,27 @@ class EditorPage extends ChangeNotifier implements HasSize {
   @override
   final Size size;
 
+  /// The circuit that's drawn on this page.
+  CircuitDocument get circuit => _circuit;
+  set circuit(CircuitDocument circuit) {
+    _circuit = circuit;
+    _circuitLayout = null;
+  }
+
+  CircuitDocument _circuit;
+
+  /// Where the wires of the [circuit] go.
+  CircuitLayout get circuitLayout =>
+      _circuitLayout ??= CircuitLayout.route(circuit);
+  CircuitLayout? _circuitLayout;
+
+  Rect? get _circuitBounds =>
+      CircuitGeometry.boundsOfCircuit(circuit, circuitLayout);
+
+  /// A circuit that couldn't be read, e.g. because it's from a newer version.
+  /// It's saved again as it was, unless there's a new [circuit].
+  final String? _unreadableCircuit;
+
   late final CanvasKey innerCanvasKey = CanvasKey();
   RenderBox? _renderBox;
   RenderBox? get renderBox {
@@ -87,7 +114,9 @@ class EditorPage extends ChangeNotifier implements HasSize {
       strokes.isEmpty &&
       images.isEmpty &&
       quill.controller.document.isEmpty() &&
-      backgroundImage == null;
+      backgroundImage == null &&
+      circuit.isEmpty &&
+      _unreadableCircuit == null;
   bool get isNotEmpty => !isEmpty;
 
   /// The height of the canvas cropped to the content.
@@ -112,6 +141,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     for (final image in images) {
       maxY = max(maxY, image.dstRect.bottom);
     }
+    maxY = max(maxY, _circuitBounds?.bottom ?? 0);
     if (!quill.controller.document.isEmpty()) {
       // this does not account for text that wraps to the next line
       final int linesOfText = quill.controller.document
@@ -141,11 +171,14 @@ class EditorPage extends ChangeNotifier implements HasSize {
     QuillStruct? quill,
     this.backgroundImage,
     this._textArea,
+    CircuitDocument? circuit,
+    this._unreadableCircuit,
   }) : assert(
          (size == null) || (width == null && height == null),
          "size and width/height shouldn't both be specified",
        ),
        size = size ?? Size(width ?? defaultWidth, height ?? defaultHeight),
+       _circuit = circuit ?? CircuitDocument(),
        strokes = strokes ?? [],
        laserStrokes = [],
        images = images ?? [],
@@ -165,6 +198,8 @@ class EditorPage extends ChangeNotifier implements HasSize {
     required AssetCache assetCache,
   }) {
     final size = Size(json['w'] ?? defaultWidth, json['h'] ?? defaultHeight);
+    final circuitSource = json['c'] as String?;
+    final circuit = circuitSource == null ? null : _parseCircuit(circuitSource);
     return EditorPage(
       size: size,
       strokes: parseStrokesJson(
@@ -199,6 +234,8 @@ class EditorPage extends ChangeNotifier implements HasSize {
               assetCache: assetCache,
             )
           : null,
+      circuit: circuit,
+      unreadableCircuit: circuit == null ? circuitSource : null,
     );
   }
 
@@ -212,7 +249,24 @@ class EditorPage extends ChangeNotifier implements HasSize {
     if (!quill.controller.document.isEmpty())
       'q': quill.controller.document.toDelta().toJson(),
     if (backgroundImage != null) 'b': backgroundImage?.toJson(assets),
+    if (circuit.isEmpty)
+      'c': ?_unreadableCircuit
+    else
+      'c': jsonEncode(circuit.toJson()),
   };
+
+  static final _log = Logger('EditorPage');
+
+  static CircuitDocument? _parseCircuit(String source) {
+    try {
+      return CircuitDocument.fromJson(
+        jsonDecode(source) as Map<String, dynamic>,
+      );
+    } catch (e, st) {
+      _log.warning('Could not read a circuit', e, st);
+      return null;
+    }
+  }
 
   /// Compares two strokes by pen type, then highlighter color.
   static int compareStrokes(Stroke a, Stroke b) {
@@ -344,6 +398,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
     QuillStruct? quill,
     EditorImage? backgroundImage,
     Rect? textArea,
+    CircuitDocument? circuit,
   }) => EditorPage(
     size: size ?? this.size,
     strokes: strokes ?? this.strokes,
@@ -351,6 +406,8 @@ class EditorPage extends ChangeNotifier implements HasSize {
     quill: quill ?? this.quill,
     backgroundImage: backgroundImage ?? this.backgroundImage,
     textArea: textArea ?? _textArea,
+    circuit: circuit ?? _circuit,
+    unreadableCircuit: _unreadableCircuit,
   );
 
   /// Puts everything on [pages] onto one whiteboard, one below the other.
@@ -419,6 +476,10 @@ class EditorPage extends ChangeNotifier implements HasSize {
         strokes: strokes,
         images: images,
         quill: quill,
+        // Only a whiteboard can have a circuit already, and it's a single page
+        circuit: pages
+            .firstWhereOrNull((page) => page.isBoard && !page.circuit.isEmpty)
+            ?.circuit,
       )
       ..updatePageIndex(0)
       ..sortStrokes();
@@ -445,6 +506,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
       });
     }
     for (final image in images) include(image.dstRect);
+    if (_circuitBounds case final circuitBounds?) include(circuitBounds);
     if (!quill.controller.document.isEmpty()) {
       final area = textArea ?? Offset.zero & size;
       // Assume that a line wraps after about 60 characters
@@ -462,9 +524,19 @@ class EditorPage extends ChangeNotifier implements HasSize {
   EditorPage croppedToContent() {
     if (!isBoard) return this;
 
-    final crop =
+    var crop =
         contentBounds?.inflate(40) ??
         boardOrigin & const Size(defaultWidth, defaultHeight);
+    // Circuits can only be moved by whole grid squares
+    const gridSize = CircuitGeometry.gridSize;
+    final gridLeft = (crop.left / gridSize).floor();
+    final gridTop = (crop.top / gridSize).floor();
+    crop = Rect.fromLTRB(
+      gridLeft * gridSize,
+      gridTop * gridSize,
+      crop.right,
+      crop.bottom,
+    );
     return copyWith(
       size: crop.size,
       strokes: [
@@ -480,6 +552,7 @@ class EditorPage extends ChangeNotifier implements HasSize {
             ..dstRect = image.dstRect.shift(-crop.topLeft),
       ],
       textArea: textArea!.shift(-crop.topLeft),
+      circuit: circuit.shift((x: -gridLeft, y: -gridTop)),
     );
   }
 

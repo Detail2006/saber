@@ -60,23 +60,21 @@ class _MasonryFilesState extends State<MasonryFiles> {
     isAnythingSelected.value = widget.selectedFiles.value.isNotEmpty;
 
     return SliverPadding(
-      padding: const .symmetric(horizontal: 16, vertical: 8),
+      padding: const .symmetric(horizontal: 24, vertical: 8),
       sliver: switch (stows.homeLayout.value) {
         .masonryGrid => SliverMasonryGrid.count(
           crossAxisCount: widget.crossAxisCount,
-          mainAxisSpacing: 8,
-          crossAxisSpacing: 8,
+          mainAxisSpacing: 16,
+          crossAxisSpacing: 16,
           childCount: widget.files.length,
           itemBuilder: itemBuilder,
         ),
         .simpleGrid => SliverGrid.builder(
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: widget.crossAxisCount,
-            mainAxisSpacing: 8,
-            crossAxisSpacing: 8,
-            // This aspect ratio was chosen to fit an A4 page and
-            // two lines for the title.
-            childAspectRatio: 0.60,
+          gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+            maxCrossAxisExtent: 260,
+            mainAxisExtent: 236,
+            mainAxisSpacing: 16,
+            crossAxisSpacing: 16,
           ),
           itemCount: widget.files.length,
           itemBuilder: itemBuilder,

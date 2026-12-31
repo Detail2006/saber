@@ -6,6 +6,7 @@ on:
   push:
     branches:
       - studio-circuit
+      - ink-circuits
 
 concurrency:
   group: studio-check-${{ github.ref }}
@@ -45,9 +46,44 @@ jobs:
         if: ${{ !cancelled() }}
         run: flutter test --no-pub
 
+  refresh:
+    name: Format and update goldens
+    if: contains(github.event.head_commit.message, '[refresh]')
+    runs-on: ubuntu-latest
+    container: ghcr.io/saber-notes/saber_test_env:latest
+    timeout-minutes: 30
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Add Git safe directory
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      - name: Setup Flutter
+        uses: adil192/setup-flutter-submodule@v3
+        with:
+          flutter-path: submodules/flutter
+
+      - run: flutter config --no-cli-animations
+      - run: flutter pub get
+      - run: dart run golden_screenshot:download_apple_fonts
+      - run: dart format lib packages scripts test
+      - run: flutter test --no-pub --update-goldens
+        continue-on-error: true
+
+      - name: Commit the changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add lib packages scripts test metadata
+          git diff --cached --quiet || git commit -m "Format changed files and refresh goldens"
+          git push origin "HEAD:$GITHUB_REF_NAME"
+
   build:
     name: Build APK
-    if: github.ref == 'refs/heads/studio-circuit'
+    if: github.ref != 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

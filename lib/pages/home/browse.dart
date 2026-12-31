@@ -13,10 +13,12 @@ import 'package:saber/components/home/masonry_files.dart';
 import 'package:saber/components/home/move_note_button.dart';
 import 'package:saber/components/home/new_note_button.dart';
 import 'package:saber/components/home/no_files.dart';
+import 'package:saber/components/home/page_title.dart';
 import 'package:saber/components/home/path_components.dart';
 import 'package:saber/components/home/rename_note_button.dart';
 import 'package:saber/components/home/sort_button.dart';
 import 'package:saber/components/home/syncing_button.dart';
+import 'package:saber/components/navbar/responsive_navbar.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
@@ -53,6 +55,17 @@ class _BrowsePageState extends State<BrowsePage> {
     selectedFiles.addListener(_setState);
 
     super.initState();
+  }
+
+  @override
+  void didUpdateWidget(BrowsePage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Another folder was opened from the sidebar
+    final newPath = widget.initialPath;
+    if (newPath == oldWidget.initialPath || newPath == path) return;
+    selectedFiles.value = [];
+    path = newPath;
+    findChildrenOfPath();
   }
 
   @override
@@ -119,7 +132,6 @@ class _BrowsePageState extends State<BrowsePage> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
     final platform = Theme.of(context).platform;
     final crossAxisCount = MediaQuery.sizeOf(context).width ~/ 300 + 1;
     useListenable(stows.homeLayout);
@@ -128,22 +140,8 @@ class _BrowsePageState extends State<BrowsePage> {
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          SliverAppBar(
-            collapsedHeight: kToolbarHeight,
-            expandedHeight: platform.isMaterialNative ? 200 - 8 : null,
-            pinned: true,
-            scrolledUnderElevation: 1,
-            flexibleSpace: FlexibleSpaceBar(
-              title: Text(
-                t.home.titles.browse,
-                style: TextStyle(color: colorScheme.onSurface),
-              ),
-              centerTitle: false,
-              titlePadding: const EdgeInsetsDirectional.only(
-                start: 16,
-                bottom: 8, // less than other pages for path components
-              ),
-            ),
+          SliverPageTitle(
+            path == null ? 'Notebooks' : p.posix.basename(path!),
             actions: const [
               BrowseSortButton(),
               HomeLayoutButton(),
@@ -208,10 +206,9 @@ class _BrowsePageState extends State<BrowsePage> {
           ],
         ],
       ),
-      floatingActionButton: NewNoteButton(
-        cupertino: platform.isCupertino,
-        path: path,
-      ),
+      floatingActionButton: ResponsiveNavbar.isLargeScreen
+          ? null // it's in the sidebar
+          : NewNoteButton(cupertino: platform.isCupertino, path: path),
       persistentFooterButtons: selectedFiles.value.isEmpty
           ? null
           : [

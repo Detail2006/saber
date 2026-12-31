@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
 import 'package:go_router/go_router.dart';
@@ -17,6 +19,48 @@ class NewNoteButton extends StatefulWidget {
 
   @override
   State<NewNoteButton> createState() => _NewNoteButtonState();
+
+  /// Opens a new note in the folder at [path], or in the main folder.
+  static Future<void> createNote(BuildContext context, String? path) async {
+    if (path == null) {
+      unawaited(context.push(RoutePaths.edit));
+      return;
+    }
+    final newFilePath = await FileManager.newFilePath('$path/');
+    if (!context.mounted) return;
+    unawaited(context.push(RoutePaths.editFilePath(newFilePath)));
+  }
+
+  /// Asks for a file, and opens it as a new note in the folder at [path].
+  static Future<void> importNote(BuildContext context, String? path) async {
+    final file = await FilePicker.pickFile(type: FileType.any);
+    if (file == null) return;
+
+    final filePath = file.path;
+    final fileName = file.name;
+    if (filePath == null) return;
+
+    final lowerCasePath = filePath.toLowerCase();
+    if (lowerCasePath.endsWith('.sbn') ||
+        lowerCasePath.endsWith('.sbn2') ||
+        lowerCasePath.endsWith('.sba')) {
+      final notePath = await FileManager.importFile(filePath, '${path ?? ''}/');
+      if (notePath == null || !context.mounted) return;
+      unawaited(context.push(RoutePaths.editFilePath(notePath)));
+    } else if (lowerCasePath.endsWith('.pdf')) {
+      if (!Editor.canRasterPdf) return;
+      final notePath = await FileManager.suffixFilePathToMakeItUnique(
+        '${path ?? ''}/'
+        '${fileName.substring(0, fileName.length - '.pdf'.length)}',
+      );
+      if (!context.mounted) return;
+      unawaited(context.push(RoutePaths.editImportPdf(notePath, filePath)));
+    } else if (context.mounted) {
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(t.home.invalidFormat)));
+    }
+  }
 }
 
 class _NewNoteButtonState extends State<NewNoteButton> {
@@ -63,64 +107,12 @@ class _NewNoteButtonState extends State<NewNoteButton> {
         SpeedDialChild(
           child: const Icon(Icons.create),
           label: t.home.create.newNote,
-          onTap: () async {
-            if (widget.path == null) {
-              context.push(RoutePaths.edit);
-            } else {
-              final newFilePath = await FileManager.newFilePath(
-                '${widget.path}/',
-              );
-              if (!context.mounted) return;
-              context.push(RoutePaths.editFilePath(newFilePath));
-            }
-          },
+          onTap: () => NewNoteButton.createNote(context, widget.path),
         ),
         SpeedDialChild(
           child: const Icon(Icons.note_add),
           label: t.home.create.importNote,
-          onTap: () async {
-            final file = await FilePicker.pickFile(type: FileType.any);
-            if (file == null) return;
-
-            final filePath = file.path;
-            final fileName = file.name;
-            if (filePath == null) return;
-
-            if (filePath.toLowerCase().endsWith('.sbn') ||
-                filePath.toLowerCase().endsWith('.sbn2') ||
-                filePath.toLowerCase().endsWith('.sba')) {
-              final path = await FileManager.importFile(
-                filePath,
-                '${widget.path ?? ''}/',
-              );
-              if (path == null) return;
-              if (!context.mounted) return;
-
-              context.push(RoutePaths.editFilePath(path));
-            } else if (filePath.toLowerCase().endsWith('.pdf')) {
-              if (!Editor.canRasterPdf) return;
-              if (!mounted) return;
-
-              final fileNameWithoutExtension = fileName.substring(
-                0,
-                fileName.length - '.pdf'.length,
-              );
-              final sbnFilePath =
-                  await FileManager.suffixFilePathToMakeItUnique(
-                    '${widget.path ?? ''}/$fileNameWithoutExtension',
-                  );
-              if (!context.mounted) return;
-
-              context.push(RoutePaths.editImportPdf(sbnFilePath, filePath));
-            } else {
-              if (context.mounted) {
-                ScaffoldMessenger.of(
-                  context,
-                ).showSnackBar(SnackBar(content: Text(t.home.invalidFormat)));
-              }
-              throw 'Invalid file type';
-            }
-          },
+          onTap: () => NewNoteButton.importNote(context, widget.path),
         ),
       ],
     );

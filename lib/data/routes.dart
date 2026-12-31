@@ -50,10 +50,10 @@ abstract class HomeRoutes {
     HomeRoute._(
       _homeFunction({'subpage': HomePage.browseSubpage}),
       destination: NavigationDestination(
-        label: t.home.tabs.browse,
+        label: 'Notebooks',
         icon: const AdaptiveIcon(
-          icon: Icons.folder,
-          cupertinoIcon: CupertinoIcons.folder_fill,
+          icon: Icons.menu_book,
+          cupertinoIcon: CupertinoIcons.book_fill,
         ),
       ),
     ),

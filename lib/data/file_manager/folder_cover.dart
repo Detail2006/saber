@@ -146,6 +146,9 @@ abstract class FolderCoverStore {
     return covers;
   }
 
+  /// The color of a folder's binder, or null if it doesn't have one yet.
+  static Color? colorOf(String folderPath) => _load(folderPath)?.color;
+
   static FolderCover? _load(String folderPath) {
     final file = _getFile(folderPath);
     try {

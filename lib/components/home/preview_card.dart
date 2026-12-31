@@ -10,6 +10,7 @@ import 'package:saber/data/constants.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/is_this_a_test.dart';
+import 'package:saber/data/note_meta.dart';
 import 'package:saber/data/prefs.dart';
 import 'package:saber/data/routes.dart';
 import 'package:saber/i18n/strings.g.dart';
@@ -99,6 +100,7 @@ class _PreviewCardState extends State<PreviewCard> {
       milliseconds: disableAnimations ? 0 : 300,
     );
     final invert = theme.brightness == .dark && stows.editorAutoInvert.value;
+    final meta = NoteMeta.of(widget.filePath);
 
     final borderWidth = MediaQuery.highContrastOf(context)
         ? kSaberBorderWidthAccessible
@@ -208,11 +210,47 @@ class _PreviewCardState extends State<PreviewCard> {
               ),
             ),
             Padding(
-              padding: const .all(8),
-              child: Text(
-                widget.filePath.substring(widget.filePath.lastIndexOf('/') + 1),
-                maxLines: 2,
-                overflow: .ellipsis,
+              padding: const .fromLTRB(12, 10, 12, 12),
+              child: Column(
+                crossAxisAlignment: .start,
+                spacing: 4,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: Text(
+                      meta.title,
+                      maxLines: 1,
+                      overflow: .ellipsis,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: .w700,
+                      ),
+                    ),
+                  ),
+                  Row(
+                    spacing: 6,
+                    children: [
+                      if (meta.color case final color?)
+                        Container(
+                          width: 6,
+                          height: 12,
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: .circular(2),
+                          ),
+                        ),
+                      Expanded(
+                        child: Text(
+                          meta.folder ?? NoteMeta.lastEdited(widget.filePath),
+                          maxLines: 1,
+                          overflow: .ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ],

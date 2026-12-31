@@ -457,6 +457,20 @@ class CircuitDocument({
     );
   }
 
+  /// Moves the whole circuit by a number of grid squares.
+  CircuitDocument shift(GridPoint offset) => CircuitDocument(
+    components: [
+      for (final component in components)
+        component.copyWith(
+          position: (
+            x: component.position.x + offset.x,
+            y: component.position.y + offset.y,
+          ),
+        ),
+    ],
+    wires: wires,
+  );
+
   CircuitDocument disconnect(CircuitWire wire) => CircuitDocument(
     components: components,
     wires: [
@@ -465,7 +479,7 @@ class CircuitDocument({
     ],
   );
 
-  /// The netlist, in the format that CONTRACT.md describes.
+  /// The netlist, in the format that docs/circuit_mode_contract.md describes.
   Map<String, dynamic> toNetlistJson() {
     String nodeOf(CircuitComponent component, int index) =>
         nodeNames[(component: component.id, index: index)]!;
@@ -568,58 +582,5 @@ class CircuitDocument({
     }
     lines.add('.end');
     return '${lines.join('\n')}\n';
-  }
-}
-
-/// The current circuit, with the ones before and after it.
-class CircuitHistory {
-  static const _maxLength = 100;
-
-  var _current = CircuitDocument();
-  final _undo = <CircuitDocument>[];
-  final _redo = <CircuitDocument>[];
-
-  /// Identifies the edit that made [current], if it can be continued.
-  String? _mergeKey;
-
-  CircuitDocument get current => _current;
-  bool get canUndo => _undo.isNotEmpty;
-  bool get canRedo => _redo.isNotEmpty;
-
-  /// Starts again from [document].
-  void reset(CircuitDocument document) {
-    _current = document;
-    _undo.clear();
-    _redo.clear();
-    _mergeKey = null;
-  }
-
-  /// Edits in a row with the same [mergeKey] are undone together,
-  /// e.g. the digits of a value.
-  void push(CircuitDocument document, {String? mergeKey}) {
-    if (mergeKey == null || mergeKey != _mergeKey) {
-      _undo.add(_current);
-      if (_undo.length > _maxLength) _undo.removeAt(0);
-    }
-    _mergeKey = mergeKey;
-    _redo.clear();
-    _current = document;
-  }
-
-  /// Makes the next edit a separate one.
-  void endMerge() => _mergeKey = null;
-
-  void undo() {
-    if (!canUndo) return;
-    _redo.add(_current);
-    _current = _undo.removeLast();
-    _mergeKey = null;
-  }
-
-  void redo() {
-    if (!canRedo) return;
-    _undo.add(_current);
-    _current = _redo.removeLast();
-    _mergeKey = null;
   }
 }

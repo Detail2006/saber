@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:saber/components/circuit_mode/circuit_mode_overlay.dart';
+import 'package:saber/components/circuit_mode/circuit_overlay.dart';
 import 'package:saber/components/theming/dynamic_material_app.dart';
 import 'package:saber/components/theming/saber_theme.dart';
 import 'package:saber/components/toolbar/toolbar_dock.dart';
@@ -95,8 +95,8 @@ void main() {
             addTearDown(state.cancelAutosaveAndMarkSaved);
             await tester.pump();
 
-            CircuitModeOverlay overlay() =>
-                tester.widget(find.byType(CircuitModeOverlay));
+            CircuitOverlay overlay() =>
+                tester.widget(find.byType(CircuitOverlay));
             expect(overlay().isActive, isFalse);
 
             // Any overflow in the docks fails the test
@@ -118,7 +118,7 @@ void main() {
             expect(find.byTooltip(t.editor.pens.ballpointPen), findsNothing);
 
             // The overlay shouldn't be covered by the main dock
-            final overlayRect = tester.getRect(find.byType(CircuitModeOverlay));
+            final overlayRect = tester.getRect(find.byType(CircuitOverlay));
             final dockRect = tester.getRect(
               find.ancestor(
                 of: circuitButton,
@@ -173,14 +173,14 @@ void _testTheme({
       final isLight = theme.colorScheme.brightness == .light;
       expect(
         theme.scaffoldBackgroundColor,
-        isLight ? const Color(0xFFFAF9F6) : const Color(0xFF121316),
+        isLight ? SaberTheme.lightCanvas : SaberTheme.darkCanvas,
       );
       expect(
         theme.colorScheme.outlineVariant,
-        isLight ? const Color(0xFFE2E0D8) : const Color(0xFF2A2D34),
+        isLight ? SaberTheme.lightBorder : SaberTheme.darkBorder,
       );
       if (!hasAccent)
-        expect(theme.colorScheme.primary, const Color(0xFF3B82F6));
+        expect(theme.colorScheme.primary, SaberTheme.defaultAccent);
 
       if (hasAccent) {
         final actualAccent = HSVColor.fromColor(theme.colorScheme.primary);

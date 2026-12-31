@@ -148,7 +148,6 @@ class _Shelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == .dark;
     return Padding(
       padding: const .only(top: 12, bottom: 8),
       child: Column(
@@ -169,25 +168,36 @@ class _Shelf extends StatelessWidget {
                 ),
             ],
           ),
-          Container(
-            height: 12,
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: .topCenter,
-                end: .bottomCenter,
-                colors: isDark
-                    ? const [Color(0xFF6B4D36), Color(0xFF4A3424)]
-                    : const [Color(0xFFC49A6C), Color(0xFF9C7248)],
-              ),
-              borderRadius: const .all(.circular(2)),
-              boxShadow: const [
-                BoxShadow(
-                  color: Color(0x40000000),
-                  blurRadius: 6,
-                  offset: Offset(0, 4),
-                ),
-              ],
-            ),
+          const ShelfBoard(),
+        ],
+      ),
+    );
+  }
+}
+
+/// The wooden board that binders stand on.
+class ShelfBoard extends StatelessWidget {
+  const new({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == .dark;
+    return Container(
+      height: 12,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: .topCenter,
+          end: .bottomCenter,
+          colors: isDark
+              ? const [Color(0xFF6B4D36), Color(0xFF4A3424)]
+              : const [Color(0xFFC49A6C), Color(0xFF9C7248)],
+        ),
+        borderRadius: const .all(.circular(2)),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x40000000),
+            blurRadius: 6,
+            offset: Offset(0, 4),
           ),
         ],
       ),

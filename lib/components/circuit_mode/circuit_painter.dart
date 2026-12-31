@@ -5,31 +5,44 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/circuit_mode/circuit_models.dart';
 import 'package:saber/components/circuit_mode/circuit_router.dart';
 
-/// Converts between the grid and the board that it's drawn on.
+/// Converts between the grid and the page that it's drawn on.
+///
+/// The grid starts at the top left corner of the page.
 abstract class CircuitGeometry {
   static const gridSize = 20.0;
 
-  /// The furthest a component can be from the middle, in grid squares.
-  static const maxPosition = 190;
+  static Offset toPage(GridPoint point) =>
+      Offset(point.x * gridSize, point.y * gridSize);
 
-  /// The width and height of the board, with the grid's origin in the middle.
-  static const boardSize = (maxPosition + 10) * 2 * gridSize;
+  /// The nearest grid point to [point] that's on the page.
+  static GridPoint toGrid(Offset point, Size pageSize) => clamp((
+    x: (point.dx / gridSize).round(),
+    y: (point.dy / gridSize).round(),
+  ), pageSize);
 
-  static const origin = Offset(boardSize / 2, boardSize / 2);
-
-  static Offset toBoard(GridPoint point) =>
-      origin + Offset(point.x * gridSize, point.y * gridSize);
-
-  /// The nearest grid point to a place on the board.
-  static GridPoint toGrid(Offset board) {
-    final offset = (board - origin) / gridSize;
-    return clamp((x: offset.dx.round(), y: offset.dy.round()));
-  }
-
-  static GridPoint clamp(GridPoint point) => (
-    x: point.x.clamp(-maxPosition, maxPosition),
-    y: point.y.clamp(-maxPosition, maxPosition),
+  /// Keeps the middle of a component on the page.
+  static GridPoint clamp(GridPoint point, Size pageSize) => (
+    x: point.x.clamp(1, max(1, pageSize.width ~/ gridSize - 1)),
+    y: point.y.clamp(1, max(1, pageSize.height ~/ gridSize - 1)),
   );
+
+  /// The space that a circuit takes with its labels, or null if it's empty.
+  static Rect? boundsOfCircuit(CircuitDocument document, CircuitLayout layout) {
+    Rect? bounds;
+    void include(Rect rect) => bounds = bounds?.expandToInclude(rect) ?? rect;
+
+    for (final component in document.components) {
+      final rect = boundsOf(component);
+      include(rect.inflate(24));
+      // The label is next to it if it's vertical
+      if (component.valueText.isNotEmpty)
+        include(Rect.fromLTRB(rect.left, rect.top, rect.right + 110, rect.bottom));
+    }
+    for (final route in layout.routes.values)
+      for (final corner in route)
+        include(Rect.fromCircle(center: toPage(corner), radius: 4));
+    return bounds;
+  }
 
   static Offset rotate(Offset offset, int quarterTurns) =>
       switch (quarterTurns % 4) {
@@ -50,20 +63,20 @@ abstract class CircuitGeometry {
     .probe => const Rect.fromLTRB(-10, -26, 10, -6),
   };
 
-  /// The symbol without its leads, on the board.
+  /// The symbol without its leads, on the page.
   static Rect bodyOf(CircuitComponent component) {
     final body = _localBody(component.type);
     return Rect.fromPoints(
       rotate(body.topLeft, component.quarterTurns),
       rotate(body.bottomRight, component.quarterTurns),
-    ).shift(toBoard(component.position));
+    ).shift(toPage(component.position));
   }
 
-  /// The whole symbol with its leads, on the board.
+  /// The whole symbol with its leads, on the page.
   static Rect boundsOf(CircuitComponent component) {
     var bounds = bodyOf(component);
     for (final terminal in component.type.terminals) {
-      final point = toBoard(component.toGrid(terminal));
+      final point = toPage(component.toGrid(terminal));
       bounds = bounds.expandToInclude(
         Rect.fromCircle(center: point, radius: 0),
       );
@@ -71,11 +84,11 @@ abstract class CircuitGeometry {
     return bounds;
   }
 
-  /// The middle of the longest straight part of a wire, on the board.
+  /// The middle of the longest straight part of a wire, on the page.
   static Offset middleOf(List<GridPoint> route) {
-    var longest = 0.0, middle = toBoard(route.first);
+    var longest = 0.0, middle = toPage(route.first);
     for (var i = 1; i < route.length; ++i) {
-      final a = toBoard(route[i - 1]), b = toBoard(route[i]);
+      final a = toPage(route[i - 1]), b = toPage(route[i]);
       final length = (b - a).distance;
       if (length <= longest) continue;
       longest = length;
@@ -84,12 +97,12 @@ abstract class CircuitGeometry {
     return middle;
   }
 
-  /// How far [point] is from a wire, both on the board.
+  /// How far [point] is from a wire, both on the page.
   static double distanceToWire(Offset point, List<GridPoint> route) {
     var distance = double.infinity;
     for (var i = 1; i < route.length; ++i) {
       // The parts of a wire are never diagonal
-      final line = Rect.fromPoints(toBoard(route[i - 1]), toBoard(route[i]));
+      final line = Rect.fromPoints(toPage(route[i - 1]), toPage(route[i]));
       final nearest = Offset(
         point.dx.clamp(line.left, line.right),
         point.dy.clamp(line.top, line.bottom),
@@ -266,89 +279,100 @@ class _SymbolIconPainter extends CustomPainter {
       type != oldDelegate.type || color != oldDelegate.color;
 }
 
-/// Draws the grid and the circuit on a board of [CircuitGeometry.boardSize].
+/// Draws the circuit on a page, and what's needed to edit it.
 class CircuitPainter extends CustomPainter {
   const new({
     required this.document,
     required this.layout,
-    required this.transformation,
-    required this.viewport,
-    required this.colorScheme,
+    required this.ink,
+    required this.accent,
+    required this.background,
     required this.labelStyle,
     required this.textDirection,
-    required this.textScaler,
+    required this.isEditing,
+    required this.gridArea,
     this.selectedComponent,
     this.highlighted = const {},
     this.wireStart,
-  }) : super(repaint: transformation);
+    this.wireEnd,
+  });
 
   final CircuitDocument document;
   final CircuitLayout layout;
 
-  /// Where the board is in the [viewport], so that only that part is drawn.
-  final TransformationController transformation;
-  final Size viewport;
+  final Color ink;
 
-  final ColorScheme colorScheme;
+  /// The color of what's selected.
+  final Color accent;
+
+  /// The color of the page.
+  final Color background;
+
   final TextStyle labelStyle;
   final TextDirection textDirection;
-  final TextScaler textScaler;
+
+  /// Whether to show the grid and the terminals.
+  final bool isEditing;
+
+  /// The part of the page that needs a grid.
+  final Rect gridArea;
 
   final String? selectedComponent;
 
   /// The terminals of the node that's selected.
   final Set<CircuitTerminal> highlighted;
 
-  /// The terminal that a new wire starts from.
+  /// The terminal that a new wire starts from, and where it's dragged to.
   final CircuitTerminal? wireStart;
+  final Offset? wireEnd;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final visible = Rect.fromPoints(
-      transformation.toScene(Offset.zero),
-      transformation.toScene(viewport.bottomRight(Offset.zero)),
-    ).intersect(Offset.zero & size);
-    if (visible.isEmpty) return;
-
-    _paintGrid(canvas, visible);
+    if (isEditing) _paintGrid(canvas);
     _paintWires(canvas);
-    for (final component in document.components) {
-      // The labels can stick out a lot
-      final bounds = CircuitGeometry.boundsOf(component).inflate(200);
-      if (bounds.overlaps(visible)) _paintComponent(canvas, component);
-    }
-    _paintTerminals(canvas);
+    for (final component in document.components)
+      _paintComponent(canvas, component);
+    if (isEditing) _paintTerminals(canvas);
+
+    final start = document.terminalPoints[wireStart], end = wireEnd;
+    if (start != null && end != null)
+      canvas.drawLine(
+        CircuitGeometry.toPage(start),
+        end,
+        _stroke(isSelected: true),
+      );
   }
 
-  void _paintGrid(Canvas canvas, Rect visible) {
-    final scale = transformation.value.getMaxScaleOnAxis();
-    // Skip every second dot when they would get too close together
-    final step = CircuitGeometry.gridSize * (scale < 0.6 ? 2 : 1);
-    final points = [
+  void _paintGrid(Canvas canvas) {
+    // A whiteboard that's zoomed out would need too many dots
+    if (gridArea.longestSide > 8000) return;
+    const step = CircuitGeometry.gridSize;
+    final points = <double>[];
+    for (
+      var x = (gridArea.left / step).ceil() * step;
+      x <= gridArea.right;
+      x += step
+    )
       for (
-        var x = (visible.left / step).ceil() * step;
-        x <= visible.right;
-        x += step
+        var y = (gridArea.top / step).ceil() * step;
+        y <= gridArea.bottom;
+        y += step
       )
-        for (
-          var y = (visible.top / step).ceil() * step;
-          y <= visible.bottom;
-          y += step
-        )
-          Offset(x, y),
-    ];
-    canvas.drawPoints(
+        points
+          ..add(x)
+          ..add(y);
+    canvas.drawRawPoints(
       .points,
-      points,
+      Float32List.fromList(points),
       Paint()
-        ..color = colorScheme.onSurface.withValues(alpha: 0.2)
+        ..color = ink.withValues(alpha: 0.22)
         ..strokeCap = .round
-        ..strokeWidth = 2 / scale,
+        ..strokeWidth = 2,
     );
   }
 
   Paint _stroke({bool isSelected = false}) => Paint()
-    ..color = isSelected ? colorScheme.primary : colorScheme.onSurface
+    ..color = isSelected ? accent : ink
     ..style = .stroke
     ..strokeCap = .round
     ..strokeJoin = .round
@@ -360,10 +384,10 @@ class CircuitPainter extends CustomPainter {
       final isSelected = highlighted.contains(wire.a);
       if (isSelected) highlightedPoints.addAll(route);
 
-      final first = CircuitGeometry.toBoard(route.first);
+      final first = CircuitGeometry.toPage(route.first);
       final path = Path()..moveTo(first.dx, first.dy);
       for (final corner in route.skip(1)) {
-        final point = CircuitGeometry.toBoard(corner);
+        final point = CircuitGeometry.toPage(corner);
         path.lineTo(point.dx, point.dy);
       }
       canvas.drawPath(path, _stroke(isSelected: isSelected));
@@ -371,19 +395,19 @@ class CircuitPainter extends CustomPainter {
 
     for (final junction in layout.junctions)
       canvas.drawCircle(
-        CircuitGeometry.toBoard(junction),
+        CircuitGeometry.toPage(junction),
         4,
         Paint()
           ..color = highlightedPoints.contains(junction)
-              ? colorScheme.primary
-              : colorScheme.onSurface,
+              ? accent
+              : ink,
       );
   }
 
   void _paintComponent(Canvas canvas, CircuitComponent component) {
     final isSelected = component.id == selectedComponent;
     final paint = _stroke(isSelected: isSelected);
-    final center = CircuitGeometry.toBoard(component.position);
+    final center = CircuitGeometry.toPage(component.position);
     canvas
       ..save()
       ..translate(center.dx, center.dy)
@@ -406,10 +430,9 @@ class CircuitPainter extends CustomPainter {
     final painter = TextPainter(
       text: TextSpan(
         text: '${component.id}  ${component.valueText}'.trim(),
-        style: labelStyle.copyWith(color: color),
+        style: labelStyle.copyWith(color: color, fontSize: 15, height: 1.1),
       ),
       textDirection: textDirection,
-      textScaler: textScaler,
     )..layout();
 
     final body = CircuitGeometry.bodyOf(component);
@@ -428,7 +451,7 @@ class CircuitPainter extends CustomPainter {
   }
 
   void _paintTerminals(Canvas canvas) {
-    final fill = Paint()..color = colorScheme.surface;
+    final fill = Paint()..color = background;
     final isWiring = wireStart != null;
     for (final MapEntry(key: terminal, value: point)
         in document.terminalPoints.entries) {
@@ -439,21 +462,21 @@ class CircuitPainter extends CustomPainter {
           !document.openTerminals.contains(terminal))
         continue;
 
-      final center = CircuitGeometry.toBoard(point);
+      final center = CircuitGeometry.toPage(point);
       final radius = terminal == wireStart ? 7.0 : 4.0;
       canvas
         ..drawCircle(
           center,
           radius,
-          isSelected ? (Paint()..color = colorScheme.primary) : fill,
+          isSelected ? (Paint()..color = accent) : fill,
         )
         ..drawCircle(
           center,
           radius,
           Paint()
             ..color = isSelected || isWiring
-                ? colorScheme.primary
-                : colorScheme.outline
+                ? accent
+                : ink.withValues(alpha: 0.6)
             ..style = .stroke
             ..strokeWidth = 1.5,
         );
@@ -464,13 +487,15 @@ class CircuitPainter extends CustomPainter {
   bool shouldRepaint(CircuitPainter oldDelegate) =>
       document != oldDelegate.document ||
       layout != oldDelegate.layout ||
-      transformation != oldDelegate.transformation ||
-      viewport != oldDelegate.viewport ||
-      colorScheme != oldDelegate.colorScheme ||
+      ink != oldDelegate.ink ||
+      accent != oldDelegate.accent ||
+      background != oldDelegate.background ||
       labelStyle != oldDelegate.labelStyle ||
       textDirection != oldDelegate.textDirection ||
-      textScaler != oldDelegate.textScaler ||
+      isEditing != oldDelegate.isEditing ||
+      gridArea != oldDelegate.gridArea ||
       selectedComponent != oldDelegate.selectedComponent ||
       !setEquals(highlighted, oldDelegate.highlighted) ||
-      wireStart != oldDelegate.wireStart;
+      wireStart != oldDelegate.wireStart ||
+      wireEnd != oldDelegate.wireEnd;
 }

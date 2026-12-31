@@ -55,6 +55,7 @@ class Toolbar extends StatefulWidget {
     required this.exportAsPng,
     this.isCircuitMode = false,
     this.toggleCircuitMode,
+    this.moveToolbar,
   });
 
   final bool readOnly;
@@ -85,12 +86,16 @@ class Toolbar extends StatefulWidget {
   final Future Function(BuildContext)? exportAsPdf;
   final Future Function(BuildContext)? exportAsPng;
 
-  /// Whether Circuit Mode is covering the canvas.
+  /// Whether touches on the canvas edit circuits.
   /// Choosing a drawing tool is expected to leave Circuit Mode.
   final bool isCircuitMode;
 
   /// If null, the Circuit Mode button isn't shown.
   final VoidCallback? toggleCircuitMode;
+
+  /// Moves the toolbar to a side of the canvas.
+  /// If null, the button for this isn't shown.
+  final ValueChanged<AxisDirection>? moveToolbar;
 
   @override
   State<Toolbar> createState() => _ToolbarState();
@@ -101,7 +106,7 @@ class Toolbar extends StatefulWidget {
 
   /// The least space needed to keep the undo, redo and Circuit Mode buttons
   /// in place while the other buttons scroll.
-  static const _minExtentForPinning = 280.0;
+  static const _minExtentForPinning = 330.0;
 }
 
 class _ToolbarState extends State<Toolbar> {
@@ -189,6 +194,41 @@ class _ToolbarState extends State<Toolbar> {
     showColorOptions.value = false;
     showExportOptions.value = false;
     widget.toggleCircuitMode?.call();
+  }
+
+  /// Shows a menu next to the button that [context] is for.
+  Future<void> _chooseSide(
+    BuildContext context,
+    ValueChanged<AxisDirection> moveToolbar,
+  ) async {
+    final button = context.findRenderObject()! as RenderBox;
+    final overlay =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final current = stows.editorToolbarAlignment.value;
+    final side = await showMenu<AxisDirection>(
+      context: context,
+      position: RelativeRect.fromRect(
+        button.localToGlobal(Offset.zero, ancestor: overlay) & button.size,
+        Offset.zero & overlay.size,
+      ),
+      items: [
+        for (final (side, icon, label) in const [
+          (AxisDirection.up, Icons.arrow_upward, 'Top'),
+          (AxisDirection.down, Icons.arrow_downward, 'Bottom'),
+          (AxisDirection.left, Icons.arrow_back, 'Left'),
+          (AxisDirection.right, Icons.arrow_forward, 'Right'),
+        ])
+          CheckedPopupMenuItem(
+            value: side,
+            checked: side == current,
+            child: Row(
+              spacing: 12,
+              children: [Icon(icon, size: 20), Text(label)],
+            ),
+          ),
+      ],
+    );
+    if (side != null && side != current && mounted) moveToolbar(side);
   }
 
   void toggleColorOptions() {
@@ -569,7 +609,7 @@ class _ToolbarState extends State<Toolbar> {
           ToolbarDockSeparator(axis: axis),
           ToolbarIconButton(
             tooltip: t.editor.toolbar.undo,
-            enabled: canEdit && widget.isUndoPossible,
+            enabled: !widget.readOnly && widget.isUndoPossible,
             onPressed: widget.undo,
             child: const AdaptiveIcon(
               icon: Icons.undo,
@@ -578,7 +618,7 @@ class _ToolbarState extends State<Toolbar> {
           ),
           ToolbarIconButton(
             tooltip: t.editor.toolbar.redo,
-            enabled: canEdit && widget.isRedoPossible,
+            enabled: !widget.readOnly && widget.isRedoPossible,
             onPressed: widget.redo,
             child: const AdaptiveIcon(
               icon: Icons.redo,
@@ -601,6 +641,14 @@ class _ToolbarState extends State<Toolbar> {
               ),
             ),
           ],
+          if (widget.moveToolbar case final moveToolbar?)
+            Builder(
+              builder: (context) => ToolbarIconButton(
+                tooltip: 'Move this bar',
+                onPressed: () => _chooseSide(context, moveToolbar),
+                child: const Icon(Icons.open_with),
+              ),
+            ),
         ];
 
         final maxExtent = isToolbarVertical

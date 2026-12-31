@@ -9,41 +9,26 @@ class PathComponents extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.of(context);
-    return ElevatedButtonTheme(
-      data: ElevatedButtonThemeData(
-        style: ElevatedButton.styleFrom(
-          foregroundColor: colorScheme.onSurface,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          minimumSize: const Size(24, 8),
-          padding: const .all(8),
-          shape: const RoundedRectangleBorder(borderRadius: .all(.circular(4))),
-        ),
-      ),
-      child: Padding(
-        padding: const .symmetric(horizontal: 16),
-        child: Wrap(
-          crossAxisAlignment: WrapCrossAlignment.center,
-          children: [
-            if (components.isNotEmpty)
-              ElevatedButton(
-                onPressed: () {
-                  onPathComponentTap(null);
-                },
-                child: const Text('/'),
+    if (components.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const .symmetric(horizontal: 12),
+      child: Wrap(
+        crossAxisAlignment: .center,
+        children: [
+          TextButton(
+            onPressed: () => onPathComponentTap(null),
+            child: const Text('Notebooks'),
+          ),
+          for (final (i, component) in components.indexed) ...[
+            const Icon(Icons.chevron_right, size: 16),
+            TextButton(
+              onPressed: () => onPathComponentTap(
+                '/${components.sublist(0, i + 1).join('/')}',
               ),
-            for (var i = 0; i < components.length; i++) ...[
-              const Icon(Icons.chevron_right, size: 16),
-              ElevatedButton(
-                onPressed: () {
-                  final path = '/${components.sublist(0, i + 1).join('/')}';
-                  onPathComponentTap(path);
-                },
-                child: Text(components[i]),
-              ),
-            ],
+              child: Text(component),
+            ),
           ],
-        ),
+        ],
       ),
     );
   }

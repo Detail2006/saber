@@ -165,7 +165,7 @@ class Stows {
   );
   final hyperlegibleFont = PlainStow(
     'hyperlegibleFont',
-    false,
+    true,
     volatile: !_isOnMainIsolate,
   );
 
@@ -377,7 +377,7 @@ class Stows {
 
   final homeLayout = PlainStow(
     'homeLayout',
-    HomeLayout.masonryGrid,
+    HomeLayout.simpleGrid,
     codec: HomeLayout.codec,
     volatile: !_isOnMainIsolate,
   );

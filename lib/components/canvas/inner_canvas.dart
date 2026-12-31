@@ -7,6 +7,8 @@ import 'package:saber/components/canvas/_canvas_painter.dart';
 import 'package:saber/components/canvas/_stroke.dart';
 import 'package:saber/components/canvas/canvas_image.dart';
 import 'package:saber/components/canvas/image/editor_image.dart';
+import 'package:saber/components/circuit_mode/circuit_editor.dart';
+import 'package:saber/components/circuit_mode/circuit_layer.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/extensions/color_extensions.dart';
 import 'package:saber/data/prefs.dart';
@@ -32,6 +34,7 @@ class InnerCanvas extends StatefulWidget {
     this.onRenderObjectChange,
     required this.currentToolIsSelect,
     required this.currentScale,
+    this.circuitEditor,
   });
 
   final int pageIndex;
@@ -50,6 +53,9 @@ class InnerCanvas extends StatefulWidget {
   final bool currentToolIsSelect;
 
   final double currentScale;
+
+  /// Lets the circuit on this page be edited, if it's not null.
+  final CircuitEditor? circuitEditor;
 
   static const defaultBackgroundColor = Color(0xFFFCFCFC);
 
@@ -192,6 +198,18 @@ class _InnerCanvasState extends State<InnerCanvas> {
                         ) ??
                         false,
                   ),
+                Positioned.fill(
+                  child: CircuitLayer(
+                    page: page,
+                    editor: widget.circuitEditor,
+                    invert: invert,
+                    backgroundColor:
+                        (page.backgroundImage != null
+                                ? Colors.white
+                                : backgroundColor)
+                            .withInversion(invert),
+                  ),
+                ),
               ],
             ),
           ),

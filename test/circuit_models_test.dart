@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:saber/components/circuit_mode/circuit_models.dart';
 import 'package:saber/components/circuit_mode/circuit_router.dart';
+import 'package:saber/data/editor/editor_history.dart';
+import 'package:sbn/change.dart';
 
 CircuitTerminal _terminal(String component, int index) =>
     (component: component, index: index);
@@ -304,22 +306,28 @@ void main() {
   });
 
   test('history merges the digits of a value', () {
-    final history = CircuitHistory();
+    final history = EditorHistory();
     final first = CircuitDocument().add(.resistor, (x: 0, y: 0));
     CircuitDocument withValue(double value) =>
         first.update(first.components.single.copyWith(value: value));
+    void record(CircuitDocument from, CircuitDocument to, String? mergeKey) =>
+        history.recordCircuitChange(
+          HistoricCircuitChange(
+            pageIndex: 0,
+            change: Change(previous: from, current: to),
+            mergeKey: mergeKey,
+          ),
+        );
 
-    history.push(first);
-    history.push(withValue(4), mergeKey: 'value of R1');
-    history.push(withValue(47), mergeKey: 'value of R1');
-    history.undo();
-    expect(history.current, same(first));
-    history.redo();
-    expect(history.current.components.single.value, 47);
-    history.undo();
+    final four = withValue(4), fortySeven = withValue(47);
+    record(CircuitDocument(), first, null);
+    record(first, four, 'value of R1');
+    record(four, fortySeven, 'value of R1');
+    final undone = history.undo() as HistoricCircuitChange;
+    expect(undone.change.previous, same(first));
+    expect(undone.change.current, same(fortySeven));
     history.undo();
     expect(history.canUndo, isFalse);
-    expect(history.current.isEmpty, isTrue);
   });
 
   group('layout', () {

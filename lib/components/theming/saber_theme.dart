@@ -8,15 +8,19 @@ import 'package:yaru/yaru.dart';
 
 abstract class SaberTheme {
   /// The accent color that's used if the user hasn't chosen one.
-  static const defaultAccent = Color(0xFF3B82F6);
+  static const defaultAccent = Color(0xFF2F7A5F);
 
   /// The background of the app and the workspace around the pages.
-  static const darkCanvas = Color(0xFF121316);
-  static const lightCanvas = Color(0xFFFAF9F6);
+  static const darkCanvas = Color(0xFF111513);
+  static const lightCanvas = Color(0xFFF5F7F3);
+
+  /// The sidebar of the home screen.
+  static const chalkboard = Color(0xFF20372E);
+  static const darkChalkboard = Color(0xFF17231D);
 
   /// The thin borders used instead of shadows.
-  static const darkBorder = Color(0xFF2A2D34);
-  static const lightBorder = Color(0xFFE2E0D8);
+  static const darkBorder = Color(0xFF2B332F);
+  static const lightBorder = Color(0xFFD9DFD6);
 
   static ThemeData createTheme(
     ColorScheme colorScheme,
@@ -113,33 +117,33 @@ abstract class SaberTheme {
     if (colorScheme.brightness == .light) {
       return colorScheme.copyWith(
         surface: lightCanvas,
-        surfaceDim: const Color(0xFFEAE7DF),
+        surfaceDim: const Color(0xFFE1E7DE),
         surfaceBright: Colors.white,
         surfaceContainerLowest: Colors.white,
-        surfaceContainerLow: const Color(0xFFFDFCFA),
-        surfaceContainer: const Color(0xFFF5F3EE),
-        surfaceContainerHigh: const Color(0xFFF0EEE8),
-        surfaceContainerHighest: const Color(0xFFEAE7DF),
+        surfaceContainerLow: const Color(0xFFFDFEFC),
+        surfaceContainer: const Color(0xFFEEF2EB),
+        surfaceContainerHigh: const Color(0xFFE8EDE5),
+        surfaceContainerHighest: const Color(0xFFE1E7DE),
         surfaceTint: Colors.transparent,
-        onSurface: const Color(0xFF1C1B19),
-        onSurfaceVariant: const Color(0xFF5C5A54),
-        outline: const Color(0xFF8C897F),
+        onSurface: const Color(0xFF18201C),
+        onSurfaceVariant: const Color(0xFF525D56),
+        outline: const Color(0xFF7F8A82),
         outlineVariant: lightBorder,
       );
     } else {
       return colorScheme.copyWith(
         surface: darkCanvas,
         surfaceDim: darkCanvas,
-        surfaceBright: const Color(0xFF2A2D34),
-        surfaceContainerLowest: const Color(0xFF0E0F11),
-        surfaceContainerLow: const Color(0xFF17191D),
-        surfaceContainer: const Color(0xFF1A1C20),
-        surfaceContainerHigh: const Color(0xFF1F2126),
-        surfaceContainerHighest: const Color(0xFF26292F),
+        surfaceBright: const Color(0xFF2B332F),
+        surfaceContainerLowest: const Color(0xFF0C0F0E),
+        surfaceContainerLow: const Color(0xFF161B18),
+        surfaceContainer: const Color(0xFF19201C),
+        surfaceContainerHigh: const Color(0xFF1F2622),
+        surfaceContainerHighest: const Color(0xFF272F2A),
         surfaceTint: Colors.transparent,
-        onSurface: const Color(0xFFE6E7EA),
-        onSurfaceVariant: const Color(0xFFA3A8B3),
-        outline: const Color(0xFF6B717D),
+        onSurface: const Color(0xFFE5EAE6),
+        onSurfaceVariant: const Color(0xFFA2ADA6),
+        outline: const Color(0xFF6A766F),
         outlineVariant: darkBorder,
       );
     }
