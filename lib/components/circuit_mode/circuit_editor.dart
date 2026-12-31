@@ -36,6 +36,10 @@ enum CircuitTool({required final String title, required final String hint}) {
     title: 'Label',
     hint: 'Tap a wire to name its node, or tap anywhere to write',
   ),
+  erase(
+    title: 'Erase parts',
+    hint: 'Tap or drag over parts, wires and labels to delete them',
+  ),
 }
 
 /// What's selected and being dragged while circuits are edited on the pages.
@@ -52,6 +56,10 @@ class CircuitEditor extends ChangeNotifier {
 
   /// How far a touch can be from what it's meant for, on the screen.
   static const _touchRadius = 22.0;
+
+  /// How far the eraser reaches while it's dragged, on the screen. This is
+  /// small, so that it doesn't delete what's next to its path.
+  static const _eraserRadius = 5.0;
 
   /// How far a pointer can move for it to still be a tap, on the screen.
   static const _tapSlop = 10.0;
@@ -325,6 +333,24 @@ class CircuitEditor extends ChangeNotifier {
         return (point) => _dragWire(page, point, scale);
       case .label:
         return null;
+      case .erase:
+        final erased = <String>{};
+        var last = start;
+        return (point) {
+          // A fast swipe can skip over a wire between two events
+          final steps = ((point - last).distance / 5).ceil();
+          for (var i = 0; i <= steps; ++i) {
+            final place = steps == 0
+                ? point
+                : Offset.lerp(last, point, i / steps)!;
+            final left = _preview ?? circuit;
+            final id = _erasableAt(left, place, _eraserRadius / scale);
+            if (id == null) continue;
+            erased.add(id);
+            _preview = circuit.remove(erased);
+          }
+          last = point;
+        };
       case null:
         break;
     }
@@ -494,6 +520,12 @@ class CircuitEditor extends ChangeNotifier {
       notifyListeners();
       return;
     }
+    if (_tool == .erase) {
+      final id = _erasableAt(page.circuit, point, _tapSlop / scale);
+      if (id != null) onEdit(page, page.circuit.remove({id}));
+      notifyListeners();
+      return;
+    }
 
     final circuit = page.circuit;
     final hit = _hitTest(page, point, scale);
@@ -626,6 +658,30 @@ class CircuitEditor extends ChangeNotifier {
       label: label,
       wire: wire,
     );
+  }
+
+  /// The id of what the eraser deletes at [point], or null if nothing is
+  /// closer than [radius].
+  static String? _erasableAt(
+    CircuitDocument circuit,
+    Offset point,
+    double radius,
+  ) {
+    for (final component in circuit.components.reversed)
+      if (CircuitGeometry.bodyOf(component).inflate(radius).contains(point))
+        return component.id;
+    for (final label in circuit.labels.reversed)
+      if (CircuitGeometry.textRectOf(label).inflate(radius).contains(point))
+        return label.id;
+    String? closest;
+    var closestDistance = radius;
+    for (final wire in circuit.wires) {
+      final (:distance, index: _) = CircuitGeometry.closestLine(point, wire);
+      if (distance > closestDistance) continue;
+      closest = wire.id;
+      closestDistance = distance;
+    }
+    return closest;
   }
 
   CircuitComponent? _componentAt(EditorPage page, Offset point, double scale) {

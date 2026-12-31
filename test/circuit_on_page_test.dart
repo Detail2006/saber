@@ -248,6 +248,34 @@ void main() {
     expect(page.circuit.components.single.isMirrored, isTrue);
   });
 
+  testWidgets('the eraser deletes what it touches', (tester) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+    page.circuit = CircuitDocument()
+        .add(.resistor, (x: 14, y: 10))
+        .add(.npn, (x: 22, y: 10))
+        .add(.capacitor, (x: 30, y: 6))
+        .addWire([(x: 26, y: 7), (x: 26, y: 13)]);
+    await _choose(tester, .erase);
+
+    // Over the resistor, the transistor and the wire
+    await _drag(tester, state, (x: 10, y: 10), (x: 28, y: 10));
+    expect(page.circuit.components.single.id, 'C1');
+    expect(page.circuit.wires, isEmpty);
+    state.undo();
+    await tester.pump();
+    expect(page.circuit.components, hasLength(3));
+    expect(page.circuit.wires, hasLength(1));
+
+    // Next to a part is nothing
+    await _tapAt(tester, state, (x: 14, y: 13));
+    expect(page.circuit.components, hasLength(3));
+    await _tapAt(tester, state, (x: 14, y: 10));
+    await _tapAt(tester, state, (x: 26, y: 8));
+    expect(page.circuit.components.map((part) => part.id), ['Q1', 'C1']);
+    expect(page.circuit.wires, isEmpty);
+  });
+
   testWidgets('a label names a node', (tester) async {
     final state = await _openCircuitMode(tester);
     final page = state.coreInfo.pages.first;

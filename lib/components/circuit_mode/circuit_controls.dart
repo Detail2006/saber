@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:font_awesome_flutter/font_awesome_flutter.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/circuit_mode/circuit_editor.dart';
@@ -159,6 +160,7 @@ class CircuitDock extends StatelessWidget {
                 .wire => const _WireIcon(isDiagonal: false),
                 .diagonalWire => const _WireIcon(isDiagonal: true),
                 .label => const Icon(Icons.new_label_outlined),
+                .erase => const FaIcon(FontAwesomeIcons.eraser, size: 20),
               },
               isSelected: tool == editor.tool,
               onPressed: () => editor.chooseTool(tool),
