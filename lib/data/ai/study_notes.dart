@@ -1,11 +1,11 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 import 'package:meta/meta.dart';
 import 'package:pool/pool.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/lecture_recorder.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/ai/page_notes.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 
@@ -31,8 +31,8 @@ abstract class StudyNotes {
     required String Function() getNotePath,
     required int pageCount,
 
-    /// Returns a PNG of a page, or null if the page is empty.
-    required Future<Uint8List?> Function(int pageIndex) getPageImage,
+    /// Returns a picture of a page, or null if the page is empty.
+    required Future<PageImage?> Function(int pageIndex) getPageImage,
     required List<TranscriptEntry> transcript,
     required void Function(String step) onStep,
   }) async {
@@ -67,17 +67,17 @@ abstract class StudyNotes {
     required AiClient client,
     required String Function() getNotePath,
     required int pageCount,
-    required Future<Uint8List?> Function(int pageIndex) getPageImage,
+    required Future<PageImage?> Function(int pageIndex) getPageImage,
     required void Function(String step) onStep,
   }) async {
     final saved = await PageNotesStore.load(getNotePath());
     final pages = <int, String>{};
-    final toRead = <int, (Uint8List png, String hash)>{};
+    final toRead = <int, (PageImage png, String hash)>{};
     for (var i = 0; i < pageCount; ++i) {
       onStep('Checking page ${i + 1} of $pageCount…');
       final png = await getPageImage(i);
       if (png == null) continue;
-      final hash = PageNotesStore.hashImage(png);
+      final hash = png.hash;
       final notes = PageNotesStore.find(saved, pageIndex: i, imageHash: hash);
       if (notes != null && notes.imageHash == hash) {
         pages[i] = notes.markdown;

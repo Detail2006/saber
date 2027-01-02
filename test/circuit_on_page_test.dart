@@ -276,6 +276,25 @@ void main() {
     expect(page.circuit.wires, isEmpty);
   });
 
+  testWidgets('solving writes the voltages on the page', (tester) async {
+    final state = await _openCircuitMode(tester);
+    final page = state.coreInfo.pages.first;
+    page.circuit = CircuitDocument()
+        .add(.dcSource, (x: 10, y: 10))
+        .add(.resistor, (x: 16, y: 8))
+        .add(.ground, (x: 10, y: 13));
+    await tester.ensureVisible(find.byTooltip('Solve'));
+    await tester.tap(find.byTooltip('Solve'));
+    await tester.pump();
+    expect(page.circuit.showsVoltages, isTrue);
+    expect(CircuitGeometry.voltagesOf(page.circuit), isNotEmpty);
+    expect(find.textContaining('DC'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Hide the voltages'));
+    await tester.pump();
+    expect(CircuitGeometry.voltagesOf(page.circuit), isEmpty);
+  });
+
   testWidgets('a label names a node', (tester) async {
     final state = await _openCircuitMode(tester);
     final page = state.coreInfo.pages.first;

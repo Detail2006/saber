@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:logging/logging.dart';
 import 'package:mutex/mutex.dart';
 import 'package:saber/data/ai/ai_client.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/ai/page_notes.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
@@ -139,7 +140,7 @@ class PageExplainer extends ChangeNotifier {
     required PageNotes notes,
     required int pageIndex,
     required String Function() getNotePath,
-    required Future<Uint8List?> Function() getPageImage,
+    required Future<PageImage?> Function() getPageImage,
     Future<AiClient> Function() createClient = clientFromSettings,
   }) {
     final unfinished = _unfinished[_key(getNotePath(), pageIndex)];
@@ -198,8 +199,8 @@ Below are the typed-up notes for the page, usually with a photo of the page, and
   /// The path of the note, including its extension.
   String Function() getNotePath;
 
-  /// Returns a PNG of the page, or null if the page is empty.
-  Future<Uint8List?> Function() getPageImage;
+  /// Returns a picture of the page, or null if the page is empty.
+  Future<PageImage?> Function() getPageImage;
 
   final Future<AiClient> Function() createClient;
 
@@ -341,12 +342,12 @@ Below are the typed-up notes for the page, usually with a photo of the page, and
     notifyListeners();
   }
 
-  /// Returns a PNG of the page and its hash, or nulls if there isn't one.
+  /// Returns a picture of the page and its hash, or nulls if there isn't one.
   /// The typed notes are enough to go on without it.
-  Future<(Uint8List?, String?)> _getImage() async {
+  Future<(PageImage?, String?)> _getImage() async {
     try {
       final png = await getPageImage();
-      if (png != null) return (png, PageNotesStore.hashImage(png));
+      if (png != null) return (png, png.hash);
     } catch (e, st) {
       log.warning('Could not get an image of the page', e, st);
     }
@@ -356,7 +357,7 @@ Below are the typed-up notes for the page, usually with a photo of the page, and
   static Future<AiReply> _send(
     AiClient client, {
     required String notes,
-    required Uint8List? image,
+    required PageImage? image,
     required bool hasPageChanged,
     required List<ExplanationTurn> turns,
     required String question,

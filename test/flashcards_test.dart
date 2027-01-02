@@ -10,6 +10,7 @@ import 'package:saber/components/ai/flashcards_screen.dart';
 import 'package:saber/components/ai/page_notes_panel.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/flashcards.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/ai/page_notes.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -565,10 +566,10 @@ void main() {
   group('PageNotesPanel flashcards', () {
     const parent = '/flashcards_panel_test';
     const notePath = '$parent/Notes.sbn2';
-    final oldPng = Uint8List.fromList([1]);
-    final newPng = Uint8List.fromList([2]);
-    final oldHash = PageNotesStore.hashImage(oldPng);
-    final newHash = PageNotesStore.hashImage(newPng);
+    final oldPng = PageImage(Uint8List.fromList([1]));
+    final newPng = PageImage(Uint8List.fromList([2]));
+    final oldHash = oldPng.hash;
+    final newHash = newPng.hash;
 
     var pagesRead = 0;
     var cardsMade = 0;
@@ -591,7 +592,7 @@ void main() {
       WidgetTester tester, {
       required List<Flashcard> cards,
       PageNotes? notes,
-      Uint8List? nextPage,
+      PageImage? nextPage,
       double width = 400,
     }) async {
       pagesRead = 0;

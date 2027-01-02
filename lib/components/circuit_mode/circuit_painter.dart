@@ -40,6 +40,8 @@ abstract class CircuitGeometry {
           include(Rect.fromCircle(center: toPage(corner), radius: 4));
     for (final label in document.labels)
       if (ids == null || ids.contains(label.id)) include(textRectOf(label));
+    if (ids == null)
+      for (final (:rect, text: _) in voltagesOf(document)) include(rect);
     return bounds;
   }
 
@@ -222,6 +224,79 @@ abstract class CircuitGeometry {
   /// About where the text of a label is.
   static Rect textRectOf(CircuitLabel label) =>
       textOriginOf(label) & _sizeOfText(label.text);
+
+  /// The voltages that are written on the page, and where they are.
+  static List<({String text, Rect rect})> voltagesOf(
+    CircuitDocument document,
+  ) => switch (document.showsVoltages ? document.solved.solution : null) {
+    final solution? => placeNodeTexts(document, solution.voltageOf),
+    null => const [],
+  };
+
+  /// Finds space next to every node for a text, except for ground.
+  static List<({String text, Rect rect})> placeNodeTexts(
+    CircuitDocument document,
+    String Function(String node) textOf,
+  ) {
+    final lines = {
+      for (final wire in document.wires)
+        wire.id: [
+          for (var i = 1; i < wire.points.length; ++i)
+            (toPage(wire.points[i - 1]), toPage(wire.points[i])),
+        ],
+    };
+    final taken = [
+      for (final component in document.components) ...[
+        boundsOf(component),
+        ?labelRectOf(component),
+      ],
+      for (final label in document.labels) textRectOf(label),
+      for (final wire in lines.values)
+        for (final (a, b) in wire)
+          // The box around a diagonal line is mostly empty
+          if (a.dx == b.dx || a.dy == b.dy) Rect.fromPoints(a, b).inflate(1),
+    ];
+
+    final texts = <({String text, Rect rect})>[];
+    for (final node in document.nodes) {
+      if (node.name == CircuitDocument.groundName) continue;
+      final text = textOf(node.name);
+      final size = _sizeOfText(text);
+      final nodeLines = [for (final id in node.wires) ...?lines[id]]
+        ..sort(
+          (a, b) => (b.$2 - b.$1).distanceSquared.compareTo(
+            (a.$2 - a.$1).distanceSquared,
+          ),
+        );
+
+      Rect beside(Offset point, Offset direction) =>
+          textOrigin(point + direction * 4, direction, size) & size;
+      final places = [
+        for (final part in const [0.5, 0.25, 0.75])
+          for (final (a, b) in nodeLines)
+            for (final direction
+                in a.dy == b.dy
+                    ? const [Offset(0, -1), Offset(0, 1)]
+                    : const [Offset(1, 0), Offset(-1, 0)])
+              beside(Offset.lerp(a, b, part)!, direction),
+        for (final terminal in node.terminals)
+          for (final direction in const [
+            Offset(1, -1),
+            Offset(-1, -1),
+            Offset(1, 1),
+            Offset(-1, 1),
+          ])
+            beside(toPage(document.terminalPoints[terminal]!), direction),
+      ];
+      final rect = places.firstWhere(
+        (place) => !taken.any(place.overlaps),
+        orElse: () => places.first,
+      );
+      taken.add(rect);
+      texts.add((text: text, rect: rect));
+    }
+    return texts;
+  }
 
   /// The middle of the longest straight part of a wire, on the page.
   static Offset middleOf(CircuitWire wire) {
@@ -602,6 +677,11 @@ class CircuitPainter extends CustomPainter {
     canvas
       ..save()
       ..scale(scale);
+    if (document.isOutline) {
+      _paintOutline(canvas);
+      canvas.restore();
+      return;
+    }
     if (isEditing) _paintGrid(canvas);
 
     // A wire that's selected shows everything that it's connected to
@@ -613,6 +693,11 @@ class CircuitPainter extends CustomPainter {
     for (final component in document.components)
       _paintComponent(canvas, component);
     for (final label in document.labels) _paintText(canvas, label);
+    _paintNodeTexts(
+      canvas,
+      CircuitGeometry.voltagesOf(document),
+      ink.computeLuminance() > 0.5 ? _voltageOnDark : _voltageOnLight,
+    );
     if (isEditing) _paintTerminals(canvas, node);
 
     if (selectedWire != null)
@@ -631,6 +716,51 @@ class CircuitPainter extends CustomPainter {
         ..drawRect(area, Paint()..color = accent.withValues(alpha: 0.12))
         ..drawRect(area, _stroke(isSelected: true)..strokeWidth = 1.5);
     canvas.restore();
+  }
+
+  static const _voltageOnLight = Color(0xFF1565C0);
+  static const _voltageOnDark = Color(0xFF8AB4F8);
+
+  void _paintNodeTexts(
+    Canvas canvas,
+    List<({String text, Rect rect})> texts,
+    Color color,
+  ) {
+    for (final (:text, :rect) in texts) {
+      final painter = _layoutText(text, color);
+      painter
+        ..paint(
+          canvas,
+          rect.center - painter.size.center(Offset.zero),
+        )
+        ..dispose();
+    }
+  }
+
+  /// Only the names of the parts and nodes, at their places in a box.
+  void _paintOutline(Canvas canvas) {
+    final bounds = CircuitGeometry.boundsOfItems(document);
+    if (bounds == null) return;
+    canvas.drawRect(bounds.inflate(4), _stroke()..strokeWidth = 1);
+    _paintNodeTexts(canvas, [
+      for (final component in document.components)
+        (
+          text: component.type == .ground
+              ? CircuitDocument.groundName
+              : component.type.isSupply
+              ? component.type.prefix
+              : component.type == .port
+              ? component.note
+              : component.id,
+          rect: CircuitGeometry.bodyOf(component),
+        ),
+    ], ink);
+    for (final label in document.labels) _paintText(canvas, label);
+    final labelled = {for (final label in document.labels) label.text.trim()};
+    _paintNodeTexts(canvas, [
+      for (final place in CircuitGeometry.placeNodeTexts(document, (n) => n))
+        if (!labelled.contains(place.text)) place,
+    ], _voltageOnLight);
   }
 
   void _paintGrid(Canvas canvas) {

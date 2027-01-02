@@ -83,6 +83,8 @@ class CircuitDock extends StatelessWidget {
     required this.editor,
     required this.scale,
     required this.onScale,
+    required this.isSolved,
+    required this.onSolve,
     required this.onCopySpice,
     required this.onDone,
   });
@@ -96,7 +98,10 @@ class CircuitDock extends StatelessWidget {
   /// How big the circuit on this page is.
   final double scale;
   final ValueChanged<double> onScale;
-  final VoidCallback onCopySpice, onDone;
+
+  /// Whether the voltages are on the page.
+  final bool isSolved;
+  final VoidCallback onSolve, onCopySpice, onDone;
 
   static const _sizes = [
     (label: 'Normal', scale: 1.0),
@@ -176,6 +181,12 @@ class CircuitDock extends StatelessWidget {
           groupButton(supplies),
           groupButton(ends),
           divider,
+          CircuitIconButton(
+            tooltip: isSolved ? 'Hide the voltages' : 'Solve',
+            icon: const Icon(Icons.bolt),
+            isSelected: isSolved,
+            onPressed: onSolve,
+          ),
           PopupMenuButton<double>(
             tooltip: 'Circuit size',
             initialValue: scale,
@@ -389,7 +400,11 @@ class CircuitComponentPopover extends StatelessWidget {
           if (type != .ground)
             _TextField(
               label: type == .port ? 'Name of the node' : 'Text',
-              hint: type == .port ? 'Name' : 'Text',
+              hint: switch (type) {
+                .port => 'Name',
+                .dependentVoltage || .dependentCurrent => '2*V(1)',
+                _ => 'Text',
+              },
               text: component.note,
               width: 88,
               onChanged: (text) {

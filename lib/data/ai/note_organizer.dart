@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:logging/logging.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/lecture_recorder.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/ai/page_notes.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/prefs.dart';
@@ -110,10 +110,10 @@ abstract class NoteOrganizer {
   /// Files a note that was just closed under the class it belongs to.
   ///
   /// Returns its new path, or null if it wasn't moved. Paths don't have
-  /// extensions. [firstPage] is a PNG.
+  /// extensions. [firstPage] is a picture.
   static Future<String?> organize({
     required String notePath,
-    required Uint8List firstPage,
+    required PageImage firstPage,
     required ScaffoldMessengerState? messenger,
   }) async {
     if (!_pending.add(notePath)) return null;

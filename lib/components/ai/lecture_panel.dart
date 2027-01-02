@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:gpt_markdown/gpt_markdown.dart';
 import 'package:logging/logging.dart';
@@ -9,6 +8,7 @@ import 'package:pdf/widgets.dart' as pw;
 import 'package:saber/components/ai/ai_settings_dialog.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/lecture_recorder.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/ai/speech_models.dart';
 import 'package:saber/data/ai/study_notes.dart';
 import 'package:saber/data/ai/study_notes_pdf.dart';
@@ -35,8 +35,8 @@ class LecturePanel extends StatefulWidget {
   final int Function() getPageCount;
   final int Function() getCurrentPageIndex;
 
-  /// Returns a PNG of a page, or null if it's empty.
-  final Future<Uint8List?> Function(int pageIndex) getPageImage;
+  /// Returns a picture of a page, or null if it's empty.
+  final Future<PageImage?> Function(int pageIndex) getPageImage;
 
   /// Adds the original handwritten pages to a PDF.
   final Future<void> Function(pw.Document pdf) addHandwriting;

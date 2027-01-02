@@ -236,6 +236,14 @@ class CircuitEditor extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Writes the voltages on the page, or removes them.
+  void toggleVoltages(EditorPage page) {
+    _page = page;
+    final circuit = page.circuit;
+    onEdit(page, circuit.copyWith(showsVoltages: !circuit.showsVoltages));
+    notifyListeners();
+  }
+
   void _clearSelection() {
     _armed = null;
     _wireStart = null;

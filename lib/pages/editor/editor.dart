@@ -41,6 +41,7 @@ import 'package:saber/components/toolbar/toolbar.dart';
 import 'package:saber/components/toolbar/toolbar_dock.dart';
 import 'package:saber/data/ai/lecture_recorder.dart';
 import 'package:saber/data/ai/note_organizer.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/editor/editor_core_info.dart';
 import 'package:saber/data/editor/editor_exporter.dart';
 import 'package:saber/data/editor/editor_history.dart';
@@ -1666,23 +1667,34 @@ class EditorState extends State<Editor> {
     });
   }
 
-  /// Returns a PNG that's big enough to read handwriting from,
-  /// or null if the page is empty.
-  Future<Uint8List?> _getPageImageForNotes(int pageIndex) async {
+  /// Returns a picture that's big enough to read handwriting from, and the
+  /// circuit as text, or null if the page is empty.
+  Future<PageImage?> _getPageImageForNotes(int pageIndex) async {
     final coreInfo = this.coreInfo.croppedToContent();
     if (pageIndex >= coreInfo.pages.length) return null;
     final page = coreInfo.pages[pageIndex];
     if (page.isEmpty) return null;
 
     final image = await EditorExporter.screenshotPage(
-      coreInfo: coreInfo,
+      coreInfo: coreInfo.copyWith(
+        pages: [
+          for (final other in coreInfo.pages)
+            if (other == page)
+              page.copyWith(circuit: page.circuit.copyWith(isOutline: true))
+            else
+              other,
+        ],
+      ),
       pageIndex: pageIndex,
       rasterizeAllStrokes: true,
       pixelRatio: min(1400 / page.size.width, 3000 / page.size.longestSide),
     );
     try {
       final png = await image.toByteData(format: .png);
-      return png!.buffer.asUint8List();
+      return PageImage(
+        png!.buffer.asUint8List(),
+        netlist: PageImage.netlistOf(page.circuit),
+      );
     } finally {
       image.dispose();
     }
@@ -2534,7 +2546,7 @@ class EditorState extends State<Editor> {
   }
 
   Future<void> _cleanUpAsync() async {
-    Uint8List? firstPage;
+    PageImage? firstPage;
     try {
       if (_renameTimer?.isActive ?? false) {
         _renameTimer!.cancel();
@@ -2561,7 +2573,7 @@ class EditorState extends State<Editor> {
 
   /// Returns the first page that isn't empty, or null if this note shouldn't
   /// be filed by class.
-  Future<Uint8List?> _getPageImageForOrganizer() async {
+  Future<PageImage?> _getPageImageForOrganizer() async {
     try {
       if (coreInfo.readOnly) return null;
       if (!await NoteOrganizer.shouldOrganize(coreInfo.filePath)) return null;

@@ -173,6 +173,50 @@ void main() {
       await _expectLooks(tester, name);
     });
 
+  for (final (name, isOutline) in const [
+    ('circuit_solved', false),
+    // What an AI sees
+    ('circuit_outline', true),
+  ])
+    testGoldens(name, (tester) async {
+      await _show(
+        tester,
+        Editor(path: '/A solved circuit'),
+        const Size(1280, 800),
+        .light,
+      );
+      final state = tester.state<EditorState>(find.byType(Editor));
+      addTearDown(state.cancelAutosaveAndMarkSaved);
+      await tester.pump(const Duration(seconds: 1));
+      var circuit = CircuitDocument()
+          .addBetween(.dcSource, (x: 6, y: 6), (x: 6, y: 14))
+          .addWire([(x: 6, y: 6), (x: 6, y: 4), (x: 10, y: 4)])
+          .addBetween(.resistor, (x: 10, y: 4), (x: 14, y: 4))
+          .addWire([(x: 14, y: 4), (x: 24, y: 4)])
+          .addBetween(.resistor, (x: 18, y: 6), (x: 18, y: 12))
+          .addWire([(x: 18, y: 4), (x: 18, y: 6)])
+          .addWire([(x: 18, y: 12), (x: 18, y: 16)])
+          .addWire([(x: 6, y: 14), (x: 6, y: 16), (x: 18, y: 16)])
+          .add(.ground, (x: 12, y: 17))
+          .addBetween(.resistor, (x: 24, y: 4), (x: 28, y: 4))
+          .add(.opAmp, (x: 36, y: 5))
+          .addWire([(x: 28, y: 4), (x: 33, y: 4)])
+          .addWire([(x: 33, y: 6), (x: 33, y: 8)])
+          .add(.ground, (x: 33, y: 9))
+          .addWire([(x: 31, y: 4), (x: 31, y: 0), (x: 34, y: 0)])
+          .addBetween(.resistor, (x: 34, y: 0), (x: 38, y: 0))
+          .addWire([(x: 38, y: 0), (x: 41, y: 0), (x: 41, y: 5)])
+          .addWire([(x: 39, y: 5), (x: 44, y: 5)])
+          .shift((x: 1, y: 2))
+          .addLabel((x: 20, y: 6));
+      circuit = circuit.copyWith(showsVoltages: true, isOutline: isOutline);
+      expect(circuit.solved.problem, isNull);
+      state.coreInfo.pages.first.circuit = circuit;
+      await tester.tap(find.byTooltip('Circuit Mode'));
+      await tester.pump(const Duration(seconds: 1));
+      await _expectLooks(tester, name);
+    });
+
   testGoldens('circuit_diagonal', (tester) async {
     await _show(
       tester,

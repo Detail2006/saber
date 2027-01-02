@@ -13,6 +13,7 @@ import 'package:saber/components/theming/adaptive_alert_dialog.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/flashcards.dart';
 import 'package:saber/data/ai/page_explainer.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/ai/page_notes.dart';
 import 'package:saber/data/ai/practice_problems.dart';
 
@@ -35,24 +36,24 @@ class PageNotesPanel extends StatefulWidget {
   /// This is a function because the note can be renamed while we're reading it.
   final String Function() getNotePath;
 
-  /// Returns a PNG of the page, or null if the page is empty.
-  final Future<Uint8List?> Function() getPageImage;
+  /// Returns a picture of the page, or null if the page is empty.
+  final Future<PageImage?> Function() getPageImage;
 
   /// Like [getPageImage] for any page of the note, or null if there's no such
   /// page. Used to tell an edited page from one that was inserted.
-  final Future<Uint8List?> Function(int pageIndex)? getOtherPageImage;
+  final Future<PageImage?> Function(int pageIndex)? getOtherPageImage;
 
   final VoidCallback onClose;
 
-  final Future<AiReply> Function(Uint8List png) readPage;
+  final Future<AiReply> Function(PageImage page) readPage;
 
   final Future<List<Flashcard>> Function(PageNotes notes, int pageIndex)
   makeCards;
 
-  static Future<AiReply> _readPageWithSettings(Uint8List png) async {
+  static Future<AiReply> _readPageWithSettings(PageImage page) async {
     final client = await AiClient.fromSettings();
     try {
-      return await client.readPage(png);
+      return await client.readPage(page);
     } finally {
       client.close();
     }
@@ -124,7 +125,7 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
       if (png == null) {
         error = 'This page is empty.';
       } else {
-        final hash = PageNotesStore.hashImage(png);
+        final hash = png.hash;
         if (!readAgain) {
           notes = PageNotesStore.find(
             await PageNotesStore.load(widget.getNotePath()),
@@ -186,7 +187,7 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
         return;
       }
 
-      final hash = PageNotesStore.hashImage(png);
+      final hash = png.hash;
       var all = await FlashcardsStore.load(widget.getNotePath());
       var elsewhere = const <String>{};
       List<Flashcard> find() => FlashcardsStore.find(
@@ -265,14 +266,14 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
       if (i < 0 || i == widget.pageIndex) continue;
       if (!mounted) break;
       final png = await getImage(i);
-      if (png != null) hashes.add(PageNotesStore.hashImage(png));
+      if (png != null) hashes.add(png.hash);
     }
     return hashes;
   }
 
   /// Returns typed notes for the page as it looks now, reading it if it's new
   /// or was edited since it was last read.
-  Future<PageNotes> _getCurrentNotes(Uint8List png, String hash) async {
+  Future<PageNotes> _getCurrentNotes(PageImage png, String hash) async {
     final existing = _notes;
     if (existing != null && existing.imageHash == hash) return existing;
 
@@ -375,7 +376,7 @@ class _PageNotesPanelState extends State<PageNotesPanel> {
           context,
           notes: notes,
           pageIndex: widget.pageIndex,
-          pageHash: png == null ? null : PageNotesStore.hashImage(png),
+          pageHash: png?.hash,
           saved: saved,
           getNotePath: widget.getNotePath,
         ),

@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:saber/components/ai/explanation_screen.dart';
 import 'package:saber/data/ai/ai_client.dart';
 import 'package:saber/data/ai/page_explainer.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/ai/page_notes.dart';
 import 'package:saber/data/file_manager/file_manager.dart';
 import 'package:saber/data/flavor_config.dart';
@@ -36,7 +37,7 @@ void main() {
   setupMockPathProvider();
 
   const folder = '/explain_test';
-  final png = Uint8List.fromList([1, 2, 3]);
+  final png = PageImage(Uint8List.fromList([1, 2, 3]));
   final changedPng = Uint8List.fromList([4, 5, 6]);
 
   /// The body of each chat request.
@@ -73,7 +74,7 @@ void main() {
   PageExplainer explainer(String name, {Uint8List? image}) => PageExplainer(
     notes: PageNotes(
       pageIndex: 0,
-      imageHash: PageNotesStore.hashImage(png),
+      imageHash: png.hash,
       markdown: r'## Laplace $F(s)$',
       model: 'reader',
     ),

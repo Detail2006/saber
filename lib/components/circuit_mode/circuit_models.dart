@@ -2,6 +2,7 @@ import 'dart:math';
 
 import 'package:collection/collection.dart';
 import 'package:saber/components/circuit_mode/circuit_router.dart';
+import 'package:saber/components/circuit_mode/circuit_solver.dart';
 
 /// A place on the grid, counted in grid squares.
 typedef GridPoint = ({int x, int y});
@@ -519,6 +520,29 @@ class const CircuitComponent({
       yield (component: id, index: i);
   }
 
+  static double _toBaseUnit(double value, String unit) =>
+      value *
+      switch (unit.length > 1 ? unit[0] : '') {
+        'p' => 1e-12,
+        'n' => 1e-9,
+        'μ' => 1e-6,
+        'm' => 1e-3,
+        'k' => 1e3,
+        'M' => 1e6,
+        _ => 1,
+      };
+
+  /// The value in ohms, farads, henries, volts or amps.
+  double? get valueInBaseUnit => switch (value) {
+    final value? => _toBaseUnit(value, unit),
+    null => null,
+  };
+
+  double? get frequencyInHertz => switch ((frequency, frequencyUnit)) {
+    (final frequency?, final unit?) => _toBaseUnit(frequency, unit),
+    _ => null,
+  };
+
   /// The value as it's written next to the symbol, or an empty string.
   String get valueText {
     final value = this.value, frequency = this.frequency;
@@ -677,6 +701,13 @@ class CircuitDocument({
 
   /// How big it's drawn, compared to the normal size.
   final double scale = 1,
+
+  /// Whether the voltages of the nodes are written next to them.
+  final bool showsVoltages = false,
+
+  /// Whether only the names of the parts and nodes are drawn, for when an AI
+  /// gets the netlist. This isn't saved.
+  final bool isOutline = false,
 }) {
   /// Throws if [json] isn't a circuit that this version can read.
   factory fromJson(Map<String, dynamic> json) {
@@ -729,6 +760,7 @@ class CircuitDocument({
           ),
       ],
       scale: scale,
+      showsVoltages: json['showsVoltages'] as bool? ?? false,
     );
   }
 
@@ -748,6 +780,7 @@ class CircuitDocument({
   Map<String, dynamic> toJson() => {
     'version': version,
     if (scale != 1) 'scale': scale,
+    if (showsVoltages) 'showsVoltages': true,
     'components': [for (final component in components) component.toJson()],
     'wires': [
       for (final wire in wires)
@@ -766,11 +799,15 @@ class CircuitDocument({
     List<CircuitWire>? wires,
     List<CircuitLabel>? labels,
     double? scale,
+    bool? showsVoltages,
+    bool? isOutline,
   }) => CircuitDocument(
     components: components ?? this.components,
     wires: wires ?? this.wires,
     labels: labels ?? this.labels,
     scale: scale ?? this.scale,
+    showsVoltages: showsVoltages ?? this.showsVoltages,
+    isOutline: isOutline ?? this.isOutline,
   );
 
   bool get isEmpty => components.isEmpty && wires.isEmpty && labels.isEmpty;
@@ -905,6 +942,10 @@ class CircuitDocument({
       ...nodes.where((node) => node.name != groundName),
     ];
   }
+
+  /// The voltages of the nodes, or why they can't be found.
+  late final ({CircuitSolution? solution, String? problem}) solved =
+      solveCircuit(this);
 
   /// Terminals that don't touch a wire or another terminal.
   late final Set<CircuitTerminal> openTerminals = () {
@@ -1443,7 +1484,9 @@ class CircuitDocument({
   ///
   /// Op-amps, dependent sources and probes are only comments, since there's no
   /// line that means the same without choosing a model or an analysis.
-  String toSpiceNetlist() {
+  ///
+  /// If it's for an AI, it also has the texts on the page and the voltages.
+  String toSpiceNetlist({bool isForAi = false}) {
     final spiceNames = <String, String>{}, taken = <String>{'0'};
     for (final node in nodes) {
       if (node.name == groundName) {
@@ -1478,7 +1521,16 @@ class CircuitDocument({
       final nodes = [
         for (var i = 0; i < type.terminals.length; ++i) nodeOf(component, i),
       ].join(' ');
-      final note = component.note.replaceAll(RegExp('[^ -~]'), '?');
+      final note = isForAi
+          ? component.note
+          : component.note.replaceAll(RegExp('[^ -~]'), '?');
+      if (note.isNotEmpty && value.isNotEmpty)
+        lines.add(
+          '* $id is labelled "$note" instead of its value, so its value may '
+          'not be meant',
+        );
+      else if (isForAi && note.isNotEmpty && type.terminals.length > 2)
+        lines.add('* $id is labelled "$note"');
       switch (type) {
         case .resistor || .capacitor || .inductor:
           lines.add('$id $nodes $value');
@@ -1530,9 +1582,25 @@ class CircuitDocument({
           lines.add('* $id is a probe at node ${nodeOf(component, 0)}');
       }
     }
-    lines
-      ..addAll(models)
-      ..add('.end');
+    lines.addAll(models);
+    if (isForAi) {
+      for (final label in labels)
+        if (!nodes.any((node) => node.name == label.text.trim()))
+          lines.add('* Text on the page: "${label.text}"');
+      if (solved.solution case final solution?) {
+        lines.add(
+          '* Voltages from a solver'
+          '${solution.ac == null ? '' : ', where AC is the peak and phase'}'
+          '${solution.dc == null ? '' : ', where DC is after everything settled'}',
+        );
+        for (final node in nodes)
+          if (node.name != groundName)
+            lines.add(
+              '* V(${spiceNames[node.name]}) = ${solution.voltageOf(node.name)}',
+            );
+      }
+    }
+    lines.add('.end');
     return '${lines.join('\n')}\n';
   }
 }

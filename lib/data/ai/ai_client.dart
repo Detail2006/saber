@@ -1,9 +1,9 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 import 'package:logging/logging.dart';
+import 'package:saber/data/ai/page_image.dart';
 import 'package:saber/data/prefs.dart';
 
 /// An error with a [message] that's ready to show to the user.
@@ -67,7 +67,7 @@ Transcribe this page of handwritten university lecture notes into Markdown.
 - Use $...$ for inline math and $$...$$ for display math. Put each $$ on its own line.
 - Copy the math exactly as written, even if it looks wrong. Look closely at subscripts, signs and indices such as x[n-1].
 - Keep sentences outside of math blocks.
-- For a graph, circuit or sketch, write one line in this form: > Diagram: what it shows, including labels and values.
+- For a graph, circuit or sketch, write one line in this form: > Diagram: what it shows, including labels and values. If you're given a netlist, say what that circuit is and what it does, but don't copy the netlist.
 - If you can't read something, write [unclear] instead of guessing.
 ''';
 
@@ -142,8 +142,24 @@ CLASSES:
   };
 
   /// Turns a PNG of a page into Markdown notes.
-  Future<AiReply> readPage(Uint8List png) =>
-      _complete([_text(_pagePrompt), _image(png)]);
+  ///
+  /// If there's a circuit on it, its netlist is added as it is, so that
+  /// everything that's made from the notes has it too.
+  Future<AiReply> readPage(PageImage page) async {
+    final reply = await _complete([_text(_pagePrompt), ..._page(page)]);
+    if (page.netlist.isEmpty) return reply;
+    final isCutOff = reply.text.endsWith(cutOffNote);
+    final text = reply.text.replaceAll(cutOffNote, '').trim();
+    return AiReply(
+      [
+        text,
+        '### Circuit netlist',
+        page.netlistBlock,
+        if (isCutOff) cutOffNote,
+      ].join('\n\n'),
+      reply.model,
+    );
+  }
 
   /// Turns a page's typed notes into question and answer flashcards.
   Future<AiReply> flashcards(String markdown) =>
@@ -156,11 +172,11 @@ CLASSES:
     Duration timeout = const Duration(seconds: 60),
   }) => _complete([_text(prompt)], maxTokens: maxTokens, timeout: timeout);
 
-  /// Summarizes the last part of a lecture. [page] is a PNG.
-  Future<AiReply> catchUp({required String transcript, Uint8List? page}) =>
+  /// Summarizes the last part of a lecture.
+  Future<AiReply> catchUp({required String transcript, PageImage? page}) =>
       _complete([
         _text('$_catchUpPrompt$transcript'),
-        if (page != null) _image(page),
+        if (page != null) ..._page(page),
       ]);
 
   /// Writes a summary, and what was said but not written, for a whole lecture.
@@ -190,7 +206,7 @@ CLASSES:
     required String title,
     required String typedNotes,
     required String transcript,
-    required Uint8List firstPage,
+    required PageImage firstPage,
   }) async {
     final prompt = StringBuffer(_chooseClassPrompt);
     for (final (index, name) in classes.indexed) {
@@ -204,7 +220,7 @@ CLASSES:
 
     final reply = await _complete([
       _text(prompt.toString()),
-      _image(firstPage),
+      ..._page(firstPage),
     ]);
     return parseClassChoice(reply.text, classes.length);
   }
@@ -212,16 +228,16 @@ CLASSES:
   /// Continues a conversation, allowing for models that think for a while.
   ///
   /// Each of the [exchanges] is an earlier answer, and what was asked next.
-  /// [image] is a PNG that goes with the [firstMessage].
+  /// [image] goes with the [firstMessage].
   Future<AiReply> converse({
     required String firstMessage,
-    Uint8List? image,
+    PageImage? image,
     List<(String answer, String followUp)> exchanges = const [],
   }) => _completeMessages(
     [
       {
         'role': 'user',
-        'content': [_text(firstMessage), if (image != null) _image(image)],
+        'content': [_text(firstMessage), if (image != null) ..._page(image)],
       },
       for (final (answer, followUp) in exchanges) ...[
         {'role': 'assistant', 'content': answer},
@@ -255,10 +271,13 @@ CLASSES:
     'text': text,
   };
 
-  static Map<String, Object> _image(Uint8List png) => {
-    'type': 'image_url',
-    'image_url': {'url': 'data:image/png;base64,${base64Encode(png)}'},
-  };
+  static List<Map<String, Object>> _page(PageImage page) => [
+    if (page.circuitPrompt.isNotEmpty) _text(page.circuitPrompt),
+    {
+      'type': 'image_url',
+      'image_url': {'url': 'data:image/png;base64,${base64Encode(page.png)}'},
+    },
+  ];
 
   Future<AiReply> _complete(
     List<Map<String, Object>> content, {

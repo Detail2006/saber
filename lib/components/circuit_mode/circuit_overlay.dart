@@ -65,6 +65,18 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
     return widget.pages.contains(edited) ? edited : widget.getCurrentPage();
   }
 
+  void _solve() {
+    final page = _page;
+    if (page == null || page.circuit.isEmpty) {
+      _showMessage("There's no circuit on this page");
+      return;
+    }
+    widget.editor.toggleVoltages(page);
+    if (page.circuit.showsVoltages)
+      if (page.circuit.solved.problem case final problem?)
+        _showMessage(problem);
+  }
+
   Future<void> _copySpice() async {
     final circuit = _page?.circuit;
     if (circuit == null || circuit.isEmpty) {
@@ -129,6 +141,8 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
                     if (_page case final page?)
                       widget.editor.resize(page, scale);
                   },
+                  isSolved: _page?.circuit.showsVoltages ?? false,
+                  onSolve: _solve,
                   onCopySpice: _copySpice,
                   onDone: widget.onDone,
                 ),
@@ -187,7 +201,14 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
       );
     } else if (wire != null) {
       popover = CircuitSelectionPopover(
-        title: circuit.nodeOfWire(wire.id)?.name ?? 'Not connected',
+        title: switch (circuit.nodeOfWire(wire.id)?.name) {
+          final name? when circuit.showsVoltages => [
+            name,
+            ?circuit.solved.solution?.voltageOf(name),
+          ].join(' · '),
+          final name? => name,
+          null => 'Not connected',
+        },
         deleteTooltip: 'Delete wire',
         onDelete: editor.deleteSelected,
       );
@@ -235,7 +256,16 @@ class _CircuitOverlayState extends State<CircuitOverlay> {
       _ when circuit == null || circuit.isEmpty =>
         'Tap a part, then tap the page',
       _ => [
-        if (!circuit.hasGround) 'No ground yet',
+        if (circuit.showsVoltages) ...[
+          ?circuit.solved.problem,
+          if (circuit.solved.solution case final solution?) ...[
+            if (solution.dc != null) 'DC, after everything settles',
+            if (solution.ac != null) 'AC, peak and phase',
+            if (solution.assumptions.isNotEmpty)
+              'Using ${solution.assumptions.join(', ')}',
+          ],
+        ] else if (!circuit.hasGround)
+          'No ground yet',
         if (open == 1)
           '1 open terminal'
         else if (open > 1)
